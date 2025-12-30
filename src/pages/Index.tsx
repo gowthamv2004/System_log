@@ -8,7 +8,8 @@ import {
 } from "lucide-react";
 import { Header } from "@/components/dashboard/Header";
 import { StatCard } from "@/components/dashboard/StatCard";
-import { LogsTable } from "@/components/dashboard/LogsTable";
+import { LiveLogsTable } from "@/components/dashboard/LiveLogsTable";
+
 import { LocationStatus } from "@/components/dashboard/LocationStatus";
 import { RecentAlerts } from "@/components/dashboard/RecentAlerts";
 import { ThreatChart } from "@/components/dashboard/ThreatChart";
@@ -58,7 +59,7 @@ const Index = () => {
           {/* Left Column - Chart & Logs */}
           <div className="lg:col-span-2 space-y-6">
             <ThreatChart />
-            <LogsTable />
+            <LiveLogsTable />
           </div>
 
           {/* Right Column - Locations & Alerts */}
