@@ -1,0 +1,221 @@
+import { useState, useEffect } from "react";
+import { Search, Filter, ChevronDown, Wifi, WifiOff, Radio } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useRealtimeLogs, LogEntry } from "@/hooks/useRealtimeLogs";
+import { cn } from "@/lib/utils";
+
+const severityConfig = {
+  critical: { variant: "critical" as const, label: "CRITICAL" },
+  warning: { variant: "warning" as const, label: "WARNING" },
+  info: { variant: "info" as const, label: "INFO" },
+  success: { variant: "success" as const, label: "OK" },
+};
+
+export function LiveLogsTable() {
+  const { logs, isConnected, isConnecting, error, connect, disconnect } = useRealtimeLogs();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [severityFilter, setSeverityFilter] = useState<string>("all");
+  const [newLogIds, setNewLogIds] = useState<Set<string>>(new Set());
+
+  // Auto-connect on mount
+  useEffect(() => {
+    connect();
+    return () => disconnect();
+  }, [connect, disconnect]);
+
+  // Track new logs for animation
+  useEffect(() => {
+    if (logs.length > 0) {
+      const latestId = logs[0]?.id;
+      if (latestId) {
+        setNewLogIds((prev) => new Set([...prev, latestId]));
+        // Remove from new set after animation
+        setTimeout(() => {
+          setNewLogIds((prev) => {
+            const next = new Set(prev);
+            next.delete(latestId);
+            return next;
+          });
+        }, 2000);
+      }
+    }
+  }, [logs]);
+
+  const filteredLogs = logs.filter((log) => {
+    const matchesSearch =
+      log.event.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      log.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      log.system.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSeverity =
+      severityFilter === "all" || log.severity === severityFilter;
+    return matchesSearch && matchesSeverity;
+  });
+
+  const formatTimestamp = (timestamp: string) => {
+    const date = new Date(timestamp);
+    return date.toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    });
+  };
+
+  return (
+    <div className="glass-card animate-fade-in" style={{ animationDelay: "0.3s" }}>
+      <div className="p-4 border-b border-border/50">
+        <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+          <div className="flex items-center gap-3">
+            <h2 className="text-lg font-semibold text-foreground">
+              Live System Logs
+            </h2>
+            <div className="flex items-center gap-2">
+              {isConnected ? (
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-success/20 text-success text-xs font-medium">
+                  <Radio className="w-3 h-3 animate-pulse" />
+                  <span>Live</span>
+                </div>
+              ) : isConnecting ? (
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-warning/20 text-warning text-xs font-medium">
+                  <Wifi className="w-3 h-3 animate-pulse" />
+                  <span>Connecting...</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-destructive/20 text-destructive text-xs font-medium">
+                  <WifiOff className="w-3 h-3" />
+                  <span>Disconnected</span>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="flex gap-3 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-initial">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder="Search logs..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 bg-secondary/50 border-border/50 w-full sm:w-64"
+              />
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="gap-2 bg-secondary/50">
+                  <Filter className="w-4 h-4" />
+                  <span className="hidden sm:inline">Severity</span>
+                  <ChevronDown className="w-4 h-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setSeverityFilter("all")}>
+                  All
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSeverityFilter("critical")}>
+                  Critical
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSeverityFilter("warning")}>
+                  Warning
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSeverityFilter("info")}>
+                  Info
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSeverityFilter("success")}>
+                  Success
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {!isConnected && !isConnecting && (
+              <Button onClick={connect} variant="outline" className="gap-2">
+                <Wifi className="w-4 h-4" />
+                Reconnect
+              </Button>
+            )}
+          </div>
+        </div>
+        {error && (
+          <p className="mt-2 text-sm text-destructive">{error}</p>
+        )}
+      </div>
+
+      <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
+        <table className="w-full">
+          <thead className="sticky top-0 bg-card z-10">
+            <tr className="border-b border-border/50">
+              <th className="text-left p-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Time
+              </th>
+              <th className="text-left p-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Location
+              </th>
+              <th className="text-left p-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                System
+              </th>
+              <th className="text-left p-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Event
+              </th>
+              <th className="text-left p-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Severity
+              </th>
+              <th className="text-left p-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Source
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredLogs.map((log) => (
+              <tr
+                key={log.id}
+                className={cn(
+                  "log-row border-b border-border/30 transition-all duration-500",
+                  newLogIds.has(log.id) && "bg-primary/10 animate-fade-in"
+                )}
+              >
+                <td className="p-4 font-mono text-sm text-muted-foreground whitespace-nowrap">
+                  {formatTimestamp(log.timestamp)}
+                </td>
+                <td className="p-4 text-sm text-foreground whitespace-nowrap">
+                  {log.location}
+                </td>
+                <td className="p-4 font-mono text-sm text-primary whitespace-nowrap">
+                  {log.system}
+                </td>
+                <td className="p-4 text-sm text-foreground max-w-xs truncate">
+                  {log.event}
+                </td>
+                <td className="p-4">
+                  <Badge variant={severityConfig[log.severity].variant}>
+                    {severityConfig[log.severity].label}
+                  </Badge>
+                </td>
+                <td className="p-4 font-mono text-sm text-muted-foreground whitespace-nowrap">
+                  {log.source}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {filteredLogs.length === 0 && (
+        <div className="p-8 text-center text-muted-foreground">
+          {logs.length === 0
+            ? "Waiting for logs..."
+            : "No logs found matching your criteria"}
+        </div>
+      )}
+
+      <div className="p-3 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between">
+        <span>Showing {filteredLogs.length} of {logs.length} logs</span>
+        <span className="font-mono">Max buffer: 50 logs</span>
+      </div>
+    </div>
+  );
+}
