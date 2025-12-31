@@ -17,3 +17,9 @@ port = 54323
 
 [functions.realtime-logs]
 verify_jwt = false
+
+[functions.analyze-logs]
+verify_jwt = false
+
+[functions.store-log]
+verify_jwt = false

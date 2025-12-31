@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
 export interface LogEntry {
   id: string;
@@ -19,8 +20,8 @@ interface UseRealtimeLogsReturn {
   disconnect: () => void;
 }
 
-const WS_URL = "wss://hsshcxruxvcatcnpoilw.functions.supabase.co/functions/v1/realtime-logs";
-const MAX_LOGS = 50;
+const WS_URL = `wss://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.functions.supabase.co/functions/v1/realtime-logs`;
+const MAX_LOGS = 100;
 
 export function useRealtimeLogs(): UseRealtimeLogsReturn {
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -29,6 +30,17 @@ export function useRealtimeLogs(): UseRealtimeLogsReturn {
   const [error, setError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<number | undefined>();
+
+  // Store log in database
+  const storeLog = useCallback(async (log: LogEntry) => {
+    try {
+      await supabase.functions.invoke("store-log", {
+        body: { log },
+      });
+    } catch (err) {
+      console.error("Error storing log:", err);
+    }
+  }, []);
 
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -58,11 +70,15 @@ export function useRealtimeLogs(): UseRealtimeLogsReturn {
 
           if (message.type === "initial") {
             setLogs(message.logs);
+            // Store initial logs
+            message.logs.forEach((log: LogEntry) => storeLog(log));
           } else if (message.type === "log") {
             setLogs((prevLogs) => {
               const newLogs = [message.data, ...prevLogs];
               return newLogs.slice(0, MAX_LOGS);
             });
+            // Store new log
+            storeLog(message.data);
           } else if (message.type === "pong") {
             console.log("Received pong");
           }
@@ -97,7 +113,7 @@ export function useRealtimeLogs(): UseRealtimeLogsReturn {
       setError("Failed to create connection");
       setIsConnecting(false);
     }
-  }, []);
+  }, [storeLog]);
 
   const disconnect = useCallback(() => {
     console.log("Manually disconnecting WebSocket");
@@ -112,8 +128,9 @@ export function useRealtimeLogs(): UseRealtimeLogsReturn {
     setIsConnecting(false);
   }, []);
 
-  // Cleanup on unmount
+  // Auto-connect on mount
   useEffect(() => {
+    connect();
     return () => {
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
@@ -122,7 +139,7 @@ export function useRealtimeLogs(): UseRealtimeLogsReturn {
         wsRef.current.close(1000, "Component unmount");
       }
     };
-  }, []);
+  }, [connect]);
 
   return {
     logs,
