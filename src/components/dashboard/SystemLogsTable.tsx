@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Filter, ChevronDown, Monitor, Wifi, WifiOff, Radio, Database } from "lucide-react";
+import { Search, Filter, ChevronDown, Monitor, Radio, Database, Globe, Shield, Cpu, HardDrive, Wifi, Eye } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { LogDetailModal } from "./LogDetailModal";
 
 interface LogEntry {
   id: string;
@@ -20,6 +21,9 @@ interface LogEntry {
   event: string;
   severity: "info" | "warning" | "critical" | "success";
   source: string | null;
+  raw_data?: unknown;
+  threat_score?: number | null;
+  analyzed?: boolean | null;
 }
 
 const severityConfig = {
@@ -29,12 +33,35 @@ const severityConfig = {
   success: { variant: "success" as const, label: "SUCCESS", className: "bg-success/20 text-success" },
 };
 
+// System icons mapping for Windows-style logs
+const getSystemIcon = (system: string) => {
+  const systemLower = system.toLowerCase();
+  if (systemLower.includes("edge") || systemLower.includes("chrome") || systemLower.includes("firefox")) {
+    return Globe;
+  }
+  if (systemLower.includes("security") || systemLower.includes("protection") || systemLower.includes("defender")) {
+    return Shield;
+  }
+  if (systemLower.includes("kernel") || systemLower.includes("isolated") || systemLower.includes("usermode")) {
+    return Cpu;
+  }
+  if (systemLower.includes("disk") || systemLower.includes("storage") || systemLower.includes("ntfs")) {
+    return HardDrive;
+  }
+  if (systemLower.includes("network") || systemLower.includes("wifi") || systemLower.includes("tcp")) {
+    return Wifi;
+  }
+  return Monitor;
+};
+
 export function SystemLogsTable() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [newLogIds, setNewLogIds] = useState<Set<string>>(new Set());
+  const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
 
   useEffect(() => {
     fetchLogs();
@@ -75,7 +102,7 @@ export function SystemLogsTable() {
     try {
       const { data, error } = await supabase
         .from("security_logs")
-        .select("id, timestamp, location, system, event, severity, source")
+        .select("id, timestamp, location, system, event, severity, source, raw_data, threat_score, analyzed")
         .order("timestamp", { ascending: false })
         .limit(100);
 
@@ -109,143 +136,181 @@ export function SystemLogsTable() {
     return logs.length - index;
   };
 
+  const handleLogClick = (log: LogEntry) => {
+    setSelectedLog(log);
+    setModalOpen(true);
+  };
+
   return (
-    <div className="glass-card animate-fade-in" style={{ animationDelay: "0.3s" }}>
-      <div className="p-4 border-b border-border/50">
-        <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Database className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-semibold text-foreground">
-              System Logs
-            </h2>
-            <Badge variant="outline" className="text-xs">
-              {logs.length} Records
-            </Badge>
-          </div>
-          <div className="flex gap-3 w-full sm:w-auto">
-            <div className="relative flex-1 sm:flex-initial">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                placeholder="Search logs..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 bg-secondary/50 border-border/50 w-full sm:w-64"
-              />
+    <>
+      <div className="glass-card animate-fade-in" style={{ animationDelay: "0.3s" }}>
+        <div className="p-4 border-b border-border/50">
+          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Database className="w-5 h-5 text-primary" />
+              <h2 className="text-lg font-semibold text-foreground">
+                System Logs
+              </h2>
+              <Badge variant="outline" className="text-xs">
+                {logs.length} Records
+              </Badge>
             </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="gap-2 bg-secondary/50">
-                  <Filter className="w-4 h-4" />
-                  <span className="hidden sm:inline">Level</span>
-                  <ChevronDown className="w-4 h-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setSeverityFilter("all")}>
-                  All Levels
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setSeverityFilter("critical")}>
-                  Critical
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setSeverityFilter("warning")}>
-                  Warning
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setSeverityFilter("info")}>
-                  Info
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setSeverityFilter("success")}>
-                  Success
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button onClick={fetchLogs} variant="outline" size="icon">
-              <Radio className="w-4 h-4" />
-            </Button>
+            <div className="flex gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:flex-initial">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search logs..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9 bg-secondary/50 border-border/50 w-full sm:w-64"
+                />
+              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="gap-2 bg-secondary/50">
+                    <Filter className="w-4 h-4" />
+                    <span className="hidden sm:inline">Level</span>
+                    <ChevronDown className="w-4 h-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => setSeverityFilter("all")}>
+                    All Levels
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setSeverityFilter("critical")}>
+                    Critical
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setSeverityFilter("warning")}>
+                    Warning
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setSeverityFilter("info")}>
+                    Info
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setSeverityFilter("success")}>
+                    Success
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button onClick={fetchLogs} variant="outline" size="icon">
+                <Radio className="w-4 h-4" />
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-        {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Radio className="w-6 h-6 animate-spin text-primary" />
-          </div>
-        ) : (
-          <table className="w-full">
-            <thead className="sticky top-0 bg-card z-10 border-b border-border/50">
-              <tr>
-                <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider w-16">
-                  ID
-                </th>
-                <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider">
-                  Source
-                </th>
-                <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider w-28">
-                  Level
-                </th>
-                <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider">
-                  Message
-                </th>
-                <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider w-44">
-                  Timestamp
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/30">
-              {filteredLogs.map((log, index) => (
-                <tr
-                  key={log.id}
-                  className={cn(
-                    "log-row transition-all duration-500 hover:bg-secondary/30",
-                    newLogIds.has(log.id) && "bg-primary/10 animate-fade-in"
-                  )}
-                >
-                  <td className="p-4 font-mono text-sm font-semibold text-foreground">
-                    {getDisplayId(index)}
-                  </td>
-                  <td className="p-4">
-                    <div className="flex items-center gap-2">
-                      <Monitor className="w-4 h-4 text-pink-400" />
-                      <span className="font-semibold text-sm text-foreground">
-                        {log.location}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="p-4">
-                    <span
-                      className={cn(
-                        "px-2 py-1 text-xs font-bold rounded",
-                        severityConfig[log.severity]?.className || "bg-muted text-muted-foreground"
-                      )}
-                    >
-                      {severityConfig[log.severity]?.label || log.severity.toUpperCase()}
-                    </span>
-                  </td>
-                  <td className="p-4 text-sm text-foreground">
-                    {log.event}
-                  </td>
-                  <td className="p-4 font-mono text-sm text-muted-foreground whitespace-nowrap">
-                    {formatTimestamp(log.timestamp)}
-                  </td>
+        <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <Radio className="w-6 h-6 animate-spin text-primary" />
+            </div>
+          ) : (
+            <table className="w-full">
+              <thead className="sticky top-0 bg-card z-10 border-b border-border/50">
+                <tr>
+                  <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider w-16">
+                    ID
+                  </th>
+                  <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider">
+                    Source
+                  </th>
+                  <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider w-28">
+                    Level
+                  </th>
+                  <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider">
+                    Message
+                  </th>
+                  <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider w-44">
+                    Timestamp
+                  </th>
+                  <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider w-20">
+                    Action
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {!loading && filteredLogs.length === 0 && (
-        <div className="p-8 text-center text-muted-foreground">
-          {logs.length === 0
-            ? "No logs found in database"
-            : "No logs found matching your criteria"}
+              </thead>
+              <tbody className="divide-y divide-border/30">
+                {filteredLogs.map((log, index) => {
+                  const SystemIcon = getSystemIcon(log.system);
+                  return (
+                    <tr
+                      key={log.id}
+                      className={cn(
+                        "log-row transition-all duration-500 hover:bg-secondary/30 cursor-pointer",
+                        newLogIds.has(log.id) && "bg-primary/10 animate-fade-in"
+                      )}
+                      onClick={() => handleLogClick(log)}
+                    >
+                      <td className="p-4 font-mono text-sm font-semibold text-foreground">
+                        {getDisplayId(index)}
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center gap-2">
+                          <SystemIcon className="w-4 h-4 text-primary" />
+                          <div className="flex flex-col">
+                            <span className="font-semibold text-sm text-foreground">
+                              {log.system}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {log.location}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="p-4">
+                        <span
+                          className={cn(
+                            "px-2 py-1 text-xs font-bold rounded",
+                            severityConfig[log.severity]?.className || "bg-muted text-muted-foreground"
+                          )}
+                        >
+                          {severityConfig[log.severity]?.label || log.severity.toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="p-4 text-sm text-foreground max-w-md truncate">
+                        {log.event}
+                      </td>
+                      <td className="p-4 font-mono text-sm text-muted-foreground whitespace-nowrap">
+                        {formatTimestamp(log.timestamp)}
+                      </td>
+                      <td className="p-4">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleLogClick(log);
+                          }}
+                          className="gap-1 text-primary hover:text-primary"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
-      )}
 
-      <div className="p-3 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between">
-        <span>Showing {filteredLogs.length} of {logs.length} logs</span>
-        <span className="font-mono">Database records</span>
+        {!loading && filteredLogs.length === 0 && (
+          <div className="p-8 text-center text-muted-foreground">
+            {logs.length === 0
+              ? "No logs found in database"
+              : "No logs found matching your criteria"}
+          </div>
+        )}
+
+        <div className="p-3 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between">
+          <span>Showing {filteredLogs.length} of {logs.length} logs</span>
+          <span className="font-mono">Click on a row to view details</span>
+        </div>
       </div>
-    </div>
+
+      <LogDetailModal
+        log={selectedLog}
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+      />
+    </>
   );
 }
