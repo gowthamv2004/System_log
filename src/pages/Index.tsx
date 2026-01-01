@@ -8,15 +8,18 @@ import {
   Clock,
   LogOut,
   User,
+  Settings,
 } from "lucide-react";
 import { Header } from "@/components/dashboard/Header";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { LiveLogsTable } from "@/components/dashboard/LiveLogsTable";
+import { SystemLogsTable } from "@/components/dashboard/SystemLogsTable";
 import { LocationStatus } from "@/components/dashboard/LocationStatus";
 import { RecentAlerts } from "@/components/dashboard/RecentAlerts";
 import { ThreatChart } from "@/components/dashboard/ThreatChart";
 import { AIAnalysisPanel } from "@/components/dashboard/AIAnalysisPanel";
 import { AlertsManager } from "@/components/dashboard/AlertsManager";
+import { AdminPanel } from "@/components/dashboard/AdminPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -57,10 +60,17 @@ const Index = () => {
       <main className="container mx-auto px-4 py-6 space-y-6">
         {/* Navigation Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full max-w-md grid-cols-3">
+          <TabsList className={`grid w-full max-w-2xl ${isAdmin ? "grid-cols-5" : "grid-cols-4"}`}>
             <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
+            <TabsTrigger value="logs">System Logs</TabsTrigger>
             <TabsTrigger value="analysis">AI Analysis</TabsTrigger>
             <TabsTrigger value="alerts">Alerts</TabsTrigger>
+            {isAdmin && (
+              <TabsTrigger value="admin" className="gap-1">
+                <Settings className="w-3 h-3" />
+                Admin
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="dashboard" className="mt-6 space-y-6">
@@ -114,6 +124,10 @@ const Index = () => {
             </div>
           </TabsContent>
 
+          <TabsContent value="logs" className="mt-6">
+            <SystemLogsTable />
+          </TabsContent>
+
           <TabsContent value="analysis" className="mt-6">
             <AIAnalysisPanel logs={logs} />
           </TabsContent>
@@ -121,6 +135,12 @@ const Index = () => {
           <TabsContent value="alerts" className="mt-6">
             <AlertsManager />
           </TabsContent>
+
+          {isAdmin && (
+            <TabsContent value="admin" className="mt-6">
+              <AdminPanel />
+            </TabsContent>
+          )}
         </Tabs>
 
         {/* Footer */}
