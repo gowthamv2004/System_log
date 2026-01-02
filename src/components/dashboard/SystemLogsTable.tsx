@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Filter, ChevronDown, Monitor, Radio, Database, Globe, Shield, Cpu, HardDrive, Wifi, Eye } from "lucide-react";
+import { Search, Filter, ChevronDown, Monitor, Radio, Database, Globe, Shield, Cpu, HardDrive, Wifi, Eye, Layers } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -81,11 +83,40 @@ const getSystemIcon = (system: string) => {
   return Monitor;
 };
 
+// Log type categories
+const logTypeCategories = {
+  security: ["Security Auditing", "Windows Defender", "Sysmon", "Windows Firewall", "Software Protection Platform Service"],
+  application: ["Edge", "Chrome", "Firefox", "Task Scheduler", "Windows Update"],
+  system: ["Microsoft-Windows-Kernel-General", "Microsoft-Windows-IsolatedUserMode", "Service Control Manager", "NTFS", "Disk"],
+};
+
+const getLogType = (system: string): "security" | "application" | "system" => {
+  const systemLower = system.toLowerCase();
+  
+  // Security category
+  if (systemLower.includes("security") || systemLower.includes("defender") || 
+      systemLower.includes("sysmon") || systemLower.includes("firewall") ||
+      systemLower.includes("protection") || systemLower.includes("auditing")) {
+    return "security";
+  }
+  
+  // Application category
+  if (systemLower.includes("edge") || systemLower.includes("chrome") || 
+      systemLower.includes("firefox") || systemLower.includes("task") ||
+      systemLower.includes("update") || systemLower.includes("scheduler")) {
+    return "application";
+  }
+  
+  // System category (default)
+  return "system";
+};
+
 export function SystemLogsTable() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
+  const [logTypeFilter, setLogTypeFilter] = useState<string>("all");
   const [newLogIds, setNewLogIds] = useState<Set<string>>(new Set());
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -150,7 +181,9 @@ export function SystemLogsTable() {
       (log.source?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false);
     const matchesSeverity =
       severityFilter === "all" || log.severity === severityFilter;
-    return matchesSearch && matchesSeverity;
+    const matchesLogType =
+      logTypeFilter === "all" || getLogType(log.system) === logTypeFilter;
+    return matchesSearch && matchesSeverity && matchesLogType;
   });
 
   const formatTimestamp = (timestamp: string) => {
@@ -195,12 +228,47 @@ export function SystemLogsTable() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" className="gap-2 bg-secondary/50">
-                    <Filter className="w-4 h-4" />
-                    <span className="hidden sm:inline">Level</span>
+                    <Layers className="w-4 h-4" />
+                    <span className="hidden sm:inline">
+                      {logTypeFilter === "all" ? "Type" : logTypeFilter.charAt(0).toUpperCase() + logTypeFilter.slice(1)}
+                    </span>
                     <ChevronDown className="w-4 h-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>Log Type</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setLogTypeFilter("all")}>
+                    <Database className="w-4 h-4 mr-2" />
+                    All Types
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLogTypeFilter("security")}>
+                    <Shield className="w-4 h-4 mr-2" />
+                    Security
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLogTypeFilter("application")}>
+                    <Globe className="w-4 h-4 mr-2" />
+                    Application
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLogTypeFilter("system")}>
+                    <Cpu className="w-4 h-4 mr-2" />
+                    System
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" className="gap-2 bg-secondary/50">
+                    <Filter className="w-4 h-4" />
+                    <span className="hidden sm:inline">
+                      {severityFilter === "all" ? "Level" : severityFilter.charAt(0).toUpperCase() + severityFilter.slice(1)}
+                    </span>
+                    <ChevronDown className="w-4 h-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>Severity Level</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => setSeverityFilter("all")}>
                     All Levels
                   </DropdownMenuItem>
