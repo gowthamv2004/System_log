@@ -23,3 +23,6 @@ verify_jwt = false
 
 [functions.store-log]
 verify_jwt = false
+
+[functions.windows-events]
+verify_jwt = false

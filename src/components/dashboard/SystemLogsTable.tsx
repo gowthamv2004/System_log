@@ -36,21 +36,48 @@ const severityConfig = {
 // System icons mapping for Windows-style logs
 const getSystemIcon = (system: string) => {
   const systemLower = system.toLowerCase();
+  
+  // Browser applications
   if (systemLower.includes("edge") || systemLower.includes("chrome") || systemLower.includes("firefox")) {
     return Globe;
   }
-  if (systemLower.includes("security") || systemLower.includes("protection") || systemLower.includes("defender")) {
+  
+  // Security related
+  if (systemLower.includes("security") || systemLower.includes("auditing") || 
+      systemLower.includes("defender") || systemLower.includes("protection") ||
+      systemLower.includes("sysmon") || systemLower.includes("firewall")) {
     return Shield;
   }
-  if (systemLower.includes("kernel") || systemLower.includes("isolated") || systemLower.includes("usermode")) {
+  
+  // Kernel and system core
+  if (systemLower.includes("kernel") || systemLower.includes("isolated") || 
+      systemLower.includes("usermode") || systemLower.includes("service control")) {
     return Cpu;
   }
-  if (systemLower.includes("disk") || systemLower.includes("storage") || systemLower.includes("ntfs")) {
+  
+  // Storage related
+  if (systemLower.includes("disk") || systemLower.includes("storage") || 
+      systemLower.includes("ntfs") || systemLower.includes("backup")) {
     return HardDrive;
   }
-  if (systemLower.includes("network") || systemLower.includes("wifi") || systemLower.includes("tcp")) {
+  
+  // Network related
+  if (systemLower.includes("network") || systemLower.includes("wifi") || 
+      systemLower.includes("tcp") || systemLower.includes("dns") || 
+      systemLower.includes("wlan") || systemLower.includes("vpn")) {
     return Wifi;
   }
+  
+  // Task scheduler
+  if (systemLower.includes("task") || systemLower.includes("scheduler")) {
+    return Radio;
+  }
+  
+  // Database related
+  if (systemLower.includes("database") || systemLower.includes("db") || systemLower.includes("sql")) {
+    return Database;
+  }
+  
   return Monitor;
 };
 
