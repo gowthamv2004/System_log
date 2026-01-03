@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Filter, ChevronDown, Wifi, WifiOff, Radio } from "lucide-react";
+import { Search, Filter, ChevronDown, Radio, WifiOff } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -20,16 +20,10 @@ const severityConfig = {
 };
 
 export function LiveLogsTable() {
-  const { logs, isConnected, isConnecting, error, connect, disconnect } = useRealtimeLogs();
+  const { logs, isConnected, error } = useRealtimeLogs();
   const [searchQuery, setSearchQuery] = useState("");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [newLogIds, setNewLogIds] = useState<Set<string>>(new Set());
-
-  // Auto-connect on mount
-  useEffect(() => {
-    connect();
-    return () => disconnect();
-  }, [connect, disconnect]);
 
   // Track new logs for animation
   useEffect(() => {
@@ -83,11 +77,6 @@ export function LiveLogsTable() {
                   <Radio className="w-3 h-3 animate-pulse" />
                   <span>Live</span>
                 </div>
-              ) : isConnecting ? (
-                <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-warning/20 text-warning text-xs font-medium">
-                  <Wifi className="w-3 h-3 animate-pulse" />
-                  <span>Connecting...</span>
-                </div>
               ) : (
                 <div className="flex items-center gap-1.5 px-2 py-1 rounded-full bg-destructive/20 text-destructive text-xs font-medium">
                   <WifiOff className="w-3 h-3" />
@@ -132,12 +121,6 @@ export function LiveLogsTable() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            {!isConnected && !isConnecting && (
-              <Button onClick={connect} variant="outline" className="gap-2">
-                <Wifi className="w-4 h-4" />
-                Reconnect
-              </Button>
-            )}
           </div>
         </div>
         {error && (
@@ -207,14 +190,14 @@ export function LiveLogsTable() {
       {filteredLogs.length === 0 && (
         <div className="p-8 text-center text-muted-foreground">
           {logs.length === 0
-            ? "Waiting for logs..."
+            ? "Waiting for logs from Windows Event Collector..."
             : "No logs found matching your criteria"}
         </div>
       )}
 
       <div className="p-3 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between">
         <span>Showing {filteredLogs.length} of {logs.length} logs</span>
-        <span className="font-mono">Max buffer: 50 logs</span>
+        <span className="font-mono">Real-time database subscription</span>
       </div>
     </div>
   );
