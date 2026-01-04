@@ -111,7 +111,12 @@ const getLogType = (system: string): "security" | "application" | "system" => {
   return "system";
 };
 
-export function SystemLogsTable() {
+interface SystemLogsTableProps {
+  location?: string | null;
+  isAdmin?: boolean;
+}
+
+export function SystemLogsTable({ location, isAdmin = false }: SystemLogsTableProps) {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -136,6 +141,12 @@ export function SystemLogsTable() {
         },
         (payload) => {
           const newLog = payload.new as LogEntry;
+          
+          // Filter by location if not admin
+          if (!isAdmin && location && newLog.location !== location) {
+            return;
+          }
+          
           setLogs((prev) => [newLog, ...prev].slice(0, 100));
           setNewLogIds((prev) => new Set([...prev, newLog.id]));
           
@@ -154,15 +165,22 @@ export function SystemLogsTable() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [location, isAdmin]);
 
   const fetchLogs = async () => {
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from("security_logs")
         .select("id, timestamp, location, system, event, severity, source, raw_data, threat_score, analyzed")
         .order("timestamp", { ascending: false })
         .limit(100);
+
+      // Filter by location if not admin
+      if (!isAdmin && location) {
+        query = query.eq("location", location);
+      }
+
+      const { data, error } = await query;
 
       if (error) throw error;
       setLogs(data || []);

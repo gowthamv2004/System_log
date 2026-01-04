@@ -8,6 +8,7 @@ interface AuthState {
   user: User | null;
   session: Session | null;
   role: UserRole | null;
+  location: string | null;
   isLoading: boolean;
 }
 
@@ -16,6 +17,7 @@ export function useAuth() {
     user: null,
     session: null,
     role: null,
+    location: null,
     isLoading: true,
   });
 
@@ -30,10 +32,10 @@ export function useAuth() {
 
         if (session?.user) {
           setTimeout(() => {
-            fetchUserRole(session.user.id);
+            fetchUserData(session.user.id);
           }, 0);
         } else {
-          setAuthState(prev => ({ ...prev, role: null, isLoading: false }));
+          setAuthState(prev => ({ ...prev, role: null, location: null, isLoading: false }));
         }
       }
     );
@@ -46,7 +48,7 @@ export function useAuth() {
       }));
 
       if (session?.user) {
-        fetchUserRole(session.user.id);
+        fetchUserData(session.user.id);
       } else {
         setAuthState(prev => ({ ...prev, isLoading: false }));
       }
@@ -55,28 +57,34 @@ export function useAuth() {
     return () => subscription.unsubscribe();
   }, []);
 
-  const fetchUserRole = async (userId: string) => {
+  const fetchUserData = async (userId: string) => {
     try {
-      const { data, error } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", userId)
-        .single();
+      // Fetch role and profile in parallel
+      const [roleResult, profileResult] = await Promise.all([
+        supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", userId)
+          .maybeSingle(),
+        supabase
+          .from("profiles")
+          .select("location")
+          .eq("user_id", userId)
+          .maybeSingle(),
+      ]);
 
-      if (error) {
-        console.error("Error fetching user role:", error);
-        setAuthState(prev => ({ ...prev, role: "analyst", isLoading: false }));
-        return;
-      }
+      const role = (roleResult.data?.role as UserRole) || "analyst";
+      const location = profileResult.data?.location || null;
 
       setAuthState(prev => ({
         ...prev,
-        role: data?.role as UserRole || "analyst",
+        role,
+        location,
         isLoading: false,
       }));
     } catch (error) {
-      console.error("Error in fetchUserRole:", error);
-      setAuthState(prev => ({ ...prev, role: "analyst", isLoading: false }));
+      console.error("Error fetching user data:", error);
+      setAuthState(prev => ({ ...prev, role: "analyst", location: null, isLoading: false }));
     }
   };
 

@@ -11,6 +11,11 @@ export interface LogEntry {
   source: string;
 }
 
+interface UseRealtimeLogsOptions {
+  location?: string | null;
+  isAdmin?: boolean;
+}
+
 interface UseRealtimeLogsReturn {
   logs: LogEntry[];
   isConnected: boolean;
@@ -19,20 +24,28 @@ interface UseRealtimeLogsReturn {
 
 const MAX_LOGS = 100;
 
-export function useRealtimeLogs(): UseRealtimeLogsReturn {
+export function useRealtimeLogs(options: UseRealtimeLogsOptions = {}): UseRealtimeLogsReturn {
+  const { location, isAdmin = false } = options;
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   useEffect(() => {
-    // Fetch initial logs from database
+    // Fetch initial logs from database with location filter
     const fetchLogs = async () => {
-      const { data, error: fetchError } = await supabase
+      let query = supabase
         .from("security_logs")
         .select("*")
         .order("timestamp", { ascending: false })
         .limit(MAX_LOGS);
+
+      // Filter by location if not admin and location is set
+      if (!isAdmin && location) {
+        query = query.eq("location", location);
+      }
+
+      const { data, error: fetchError } = await query;
 
       if (fetchError) {
         console.error("Error fetching logs:", fetchError);
@@ -56,8 +69,15 @@ export function useRealtimeLogs(): UseRealtimeLogsReturn {
         },
         (payload) => {
           console.log("New log received:", payload.new);
+          const newLog = payload.new as LogEntry;
+          
+          // Filter by location if not admin
+          if (!isAdmin && location && newLog.location !== location) {
+            return; // Skip logs from other locations
+          }
+
           setLogs((prevLogs) => {
-            const newLogs = [payload.new as LogEntry, ...prevLogs];
+            const newLogs = [newLog, ...prevLogs];
             return newLogs.slice(0, MAX_LOGS);
           });
         }
@@ -75,7 +95,7 @@ export function useRealtimeLogs(): UseRealtimeLogsReturn {
         supabase.removeChannel(channelRef.current);
       }
     };
-  }, []);
+  }, [location, isAdmin]);
 
   return {
     logs,
