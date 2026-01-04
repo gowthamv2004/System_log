@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useRealtimeLogs, LogEntry } from "@/hooks/useRealtimeLogs";
+import { LogEntry } from "@/hooks/useRealtimeLogs";
 import { cn } from "@/lib/utils";
 
 const severityConfig = {
@@ -19,8 +19,13 @@ const severityConfig = {
   success: { variant: "success" as const, label: "OK" },
 };
 
-export function LiveLogsTable() {
-  const { logs, isConnected, error } = useRealtimeLogs();
+interface LiveLogsTableProps {
+  logs: LogEntry[];
+  isConnected: boolean;
+  error?: string | null;
+}
+
+export function LiveLogsTable({ logs, isConnected, error }: LiveLogsTableProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [newLogIds, setNewLogIds] = useState<Set<string>>(new Set());

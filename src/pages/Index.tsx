@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Shield,
   AlertTriangle,
@@ -9,6 +10,8 @@ import {
   LogOut,
   User,
   Settings,
+  MapPin,
+  Loader2,
 } from "lucide-react";
 import { Header } from "@/components/dashboard/Header";
 import { StatCard } from "@/components/dashboard/StatCard";
@@ -27,9 +30,34 @@ import { useRealtimeLogs } from "@/hooks/useRealtimeLogs";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const Index = () => {
-  const { user, role, signOut, isAdmin } = useAuth();
-  const { logs, isConnected } = useRealtimeLogs();
+  const navigate = useNavigate();
+  const { user, role, location, signOut, isAdmin, isAuthenticated, isLoading } = useAuth();
+  const { logs, isConnected } = useRealtimeLogs({ location, isAdmin });
   const [activeTab, setActiveTab] = useState("dashboard");
+
+  // Redirect to auth if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      navigate("/auth");
+    }
+  }, [isLoading, isAuthenticated, navigate]);
+
+  // Show loading while checking auth
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Don't render if not authenticated
+  if (!isAuthenticated) {
+    return null;
+  }
 
   const criticalCount = logs.filter((l) => l.severity === "critical").length;
   const warningCount = logs.filter((l) => l.severity === "warning").length;
@@ -49,6 +77,17 @@ const Index = () => {
             <Badge variant={isAdmin ? "critical" : "info"} className="text-xs">
               {role?.toUpperCase() || "ANALYST"}
             </Badge>
+            {location && !isAdmin && (
+              <Badge variant="outline" className="text-xs gap-1">
+                <MapPin className="w-3 h-3" />
+                {location}
+              </Badge>
+            )}
+            {isAdmin && (
+              <Badge variant="success" className="text-xs">
+                All Centers Access
+              </Badge>
+            )}
           </div>
           <Button variant="ghost" size="sm" onClick={signOut} className="gap-2">
             <LogOut className="w-4 h-4" />
@@ -58,6 +97,19 @@ const Index = () => {
       </div>
 
       <main className="container mx-auto px-4 py-6 space-y-6">
+        {/* Location Header for non-admin users */}
+        {!isAdmin && location && (
+          <div className="bg-primary/10 border border-primary/20 rounded-lg p-4 flex items-center gap-3">
+            <MapPin className="w-5 h-5 text-primary" />
+            <div>
+              <h2 className="font-semibold">Viewing logs for: {location}</h2>
+              <p className="text-sm text-muted-foreground">
+                You can only see security logs from your assigned center
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Navigation Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className={`grid w-full max-w-2xl ${isAdmin ? "grid-cols-5" : "grid-cols-4"}`}>
@@ -86,8 +138,8 @@ const Index = () => {
               />
               <StatCard
                 title="Systems Monitored"
-                value={184}
-                subtitle="Across 12 locations"
+                value={isAdmin ? 184 : 15}
+                subtitle={isAdmin ? "Across 12 locations" : location || "Your center"}
                 icon={Server}
                 variant="default"
               />
@@ -113,19 +165,19 @@ const Index = () => {
               {/* Left Column - Chart & Logs */}
               <div className="lg:col-span-2 space-y-6">
                 <ThreatChart />
-                <LiveLogsTable />
+                <LiveLogsTable logs={logs} isConnected={isConnected} />
               </div>
 
               {/* Right Column - Locations & Alerts */}
               <div className="space-y-6">
-                <LocationStatus />
+                {isAdmin && <LocationStatus />}
                 <RecentAlerts />
               </div>
             </div>
           </TabsContent>
 
           <TabsContent value="logs" className="mt-6">
-            <SystemLogsTable />
+            <SystemLogsTable location={location} isAdmin={isAdmin} />
           </TabsContent>
 
           <TabsContent value="analysis" className="mt-6">

@@ -6,12 +6,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Shield, Loader2, AlertCircle } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Shield, Loader2, AlertCircle, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
 const emailSchema = z.string().email("Please enter a valid email address");
 const passwordSchema = z.string().min(6, "Password must be at least 6 characters");
+
+// Define available center locations
+const CENTER_LOCATIONS = [
+  "Delhi HQ",
+  "Mumbai Center", 
+  "Bangalore Center",
+  "Chennai Center",
+  "Kolkata Center",
+  "Hyderabad Center",
+  "Lucknow Center",
+  "Jaipur Center",
+  "Chandigarh Center",
+  "Bhopal Center",
+  "Guwahati Center",
+  "Srinagar Center",
+];
 
 export default function Auth() {
   const navigate = useNavigate();
@@ -19,7 +36,8 @@ export default function Auth() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [errors, setErrors] = useState<{ email?: string; password?: string; fullName?: string }>({});
+  const [location, setLocation] = useState("");
+  const [errors, setErrors] = useState<{ email?: string; password?: string; fullName?: string; location?: string }>({});
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -56,8 +74,13 @@ export default function Auth() {
       }
     }
     
-    if (isSignUp && !fullName.trim()) {
-      newErrors.fullName = "Full name is required";
+    if (isSignUp) {
+      if (!fullName.trim()) {
+        newErrors.fullName = "Full name is required";
+      }
+      if (!location) {
+        newErrors.location = "Please select your center location";
+      }
     }
     
     setErrors(newErrors);
@@ -106,6 +129,7 @@ export default function Auth() {
           emailRedirectTo: redirectUrl,
           data: {
             full_name: fullName,
+            location: location,
           },
         },
       });
@@ -220,6 +244,40 @@ export default function Auth() {
                     </p>
                   )}
                 </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="signup-location">Center Location</Label>
+                  <Select value={location} onValueChange={setLocation}>
+                    <SelectTrigger className={errors.location ? "border-destructive" : ""}>
+                      <SelectValue placeholder="Select your center">
+                        {location ? (
+                          <span className="flex items-center gap-2">
+                            <MapPin className="w-4 h-4" />
+                            {location}
+                          </span>
+                        ) : (
+                          "Select your center"
+                        )}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CENTER_LOCATIONS.map((loc) => (
+                        <SelectItem key={loc} value={loc}>
+                          <span className="flex items-center gap-2">
+                            <MapPin className="w-4 h-4" />
+                            {loc}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {errors.location && (
+                    <p className="text-sm text-destructive flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3" />
+                      {errors.location}
+                    </p>
+                  )}
+                </div>
                 
                 <div className="space-y-2">
                   <Label htmlFor="signup-email">Email</Label>
@@ -270,7 +328,7 @@ export default function Auth() {
                 
                 <p className="text-xs text-muted-foreground text-center">
                   New accounts are assigned Analyst role by default.
-                  Contact admin for elevated permissions.
+                  Analysts can only view logs from their assigned center.
                 </p>
               </form>
             </TabsContent>
