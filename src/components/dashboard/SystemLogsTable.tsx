@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Filter, ChevronDown, Monitor, Radio, Database, Globe, Shield, Cpu, HardDrive, Wifi, Eye, Layers } from "lucide-react";
+import { Search, Filter, ChevronDown, Monitor, Radio, Database, Globe, Shield, Cpu, HardDrive, Wifi, Eye, Layers, Activity, Users, Server, Settings } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -83,31 +83,74 @@ const getSystemIcon = (system: string) => {
   return Monitor;
 };
 
-// Log type categories
-const logTypeCategories = {
-  security: ["Security Auditing", "Windows Defender", "Sysmon", "Windows Firewall", "Software Protection Platform Service"],
-  application: ["Edge", "Chrome", "Firefox", "Task Scheduler", "Windows Update"],
-  system: ["Microsoft-Windows-Kernel-General", "Microsoft-Windows-IsolatedUserMode", "Service Control Manager", "NTFS", "Disk"],
+// Log type categories based on IT System Log Analyzer requirements
+export type LogCategory = "system" | "security" | "application" | "service" | "network" | "user" | "realtime";
+
+const logCategoryConfig: Record<LogCategory, { label: string; icon: typeof Shield; color: string }> = {
+  system: { label: "System", icon: Cpu, color: "text-blue-500" },
+  security: { label: "Security", icon: Shield, color: "text-red-500" },
+  application: { label: "Application", icon: Globe, color: "text-green-500" },
+  service: { label: "Service", icon: Radio, color: "text-purple-500" },
+  network: { label: "Network", icon: Wifi, color: "text-cyan-500" },
+  user: { label: "User Activity", icon: Eye, color: "text-orange-500" },
+  realtime: { label: "Real-Time", icon: Activity, color: "text-pink-500" },
 };
 
-const getLogType = (system: string): "security" | "application" | "system" => {
+const getLogCategory = (system: string, event: string): LogCategory => {
   const systemLower = system.toLowerCase();
+  const eventLower = event.toLowerCase();
+  const combined = `${systemLower} ${eventLower}`;
   
-  // Security category
+  // Security Logs - Authentication, access control, audit events
   if (systemLower.includes("security") || systemLower.includes("defender") || 
       systemLower.includes("sysmon") || systemLower.includes("firewall") ||
-      systemLower.includes("protection") || systemLower.includes("auditing")) {
+      systemLower.includes("protection") || systemLower.includes("auditing") ||
+      combined.includes("login") || combined.includes("logon") ||
+      combined.includes("authentication") || combined.includes("password") ||
+      combined.includes("privilege") || combined.includes("audit") ||
+      combined.includes("failed attempt") || combined.includes("unauthorized") ||
+      combined.includes("access denied") || combined.includes("brute")) {
     return "security";
   }
   
-  // Application category
+  // User Activity Logs - Account management, role changes
+  if (combined.includes("user account") || combined.includes("user created") ||
+      combined.includes("user deleted") || combined.includes("password change") ||
+      combined.includes("role") || combined.includes("permission") ||
+      combined.includes("profile") || combined.includes("account")) {
+    return "user";
+  }
+  
+  // Network & Connectivity Logs
+  if (systemLower.includes("network") || systemLower.includes("wifi") || 
+      systemLower.includes("tcp") || systemLower.includes("dns") || 
+      systemLower.includes("wlan") || systemLower.includes("vpn") ||
+      systemLower.includes("dhcp") || systemLower.includes("http") ||
+      combined.includes("connection") || combined.includes("interface") ||
+      combined.includes("outbound") || combined.includes("inbound") ||
+      combined.includes("firewall") || combined.includes("tunnel")) {
+    return "network";
+  }
+  
+  // Service Control Logs - Service management
+  if (systemLower.includes("service control") || systemLower.includes("scm") ||
+      combined.includes("service started") || combined.includes("service stopped") ||
+      combined.includes("service installed") || combined.includes("service removed") ||
+      combined.includes("service restart") || combined.includes("dependency")) {
+    return "service";
+  }
+  
+  // Application Logs - Browser, apps, runtime errors
   if (systemLower.includes("edge") || systemLower.includes("chrome") || 
       systemLower.includes("firefox") || systemLower.includes("task") ||
-      systemLower.includes("update") || systemLower.includes("scheduler")) {
+      systemLower.includes("update") || systemLower.includes("scheduler") ||
+      combined.includes("application") || combined.includes("app crash") ||
+      combined.includes("runtime error") || combined.includes("exception") ||
+      combined.includes("api") || combined.includes("backend")) {
     return "application";
   }
   
-  // System category (default)
+  // System Logs (default) - Kernel, hardware, drivers, power
   return "system";
 };
 
@@ -200,7 +243,7 @@ export function SystemLogsTable({ location, isAdmin = false }: SystemLogsTablePr
     const matchesSeverity =
       severityFilter === "all" || log.severity === severityFilter;
     const matchesLogType =
-      logTypeFilter === "all" || getLogType(log.system) === logTypeFilter;
+      logTypeFilter === "all" || getLogCategory(log.system, log.event) === logTypeFilter;
     return matchesSearch && matchesSeverity && matchesLogType;
   });
 
@@ -254,23 +297,35 @@ export function SystemLogsTable({ location, isAdmin = false }: SystemLogsTablePr
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuLabel>Log Type</DropdownMenuLabel>
+                  <DropdownMenuLabel>Log Category</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => setLogTypeFilter("all")}>
                     <Database className="w-4 h-4 mr-2" />
-                    All Types
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLogTypeFilter("security")}>
-                    <Shield className="w-4 h-4 mr-2" />
-                    Security
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLogTypeFilter("application")}>
-                    <Globe className="w-4 h-4 mr-2" />
-                    Application
+                    All Categories
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => setLogTypeFilter("system")}>
-                    <Cpu className="w-4 h-4 mr-2" />
-                    System
+                    <Cpu className="w-4 h-4 mr-2 text-blue-500" />
+                    System Logs
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLogTypeFilter("security")}>
+                    <Shield className="w-4 h-4 mr-2 text-red-500" />
+                    Security Logs
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLogTypeFilter("application")}>
+                    <Globe className="w-4 h-4 mr-2 text-green-500" />
+                    Application Logs
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLogTypeFilter("service")}>
+                    <Radio className="w-4 h-4 mr-2 text-purple-500" />
+                    Service Control Logs
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLogTypeFilter("network")}>
+                    <Wifi className="w-4 h-4 mr-2 text-cyan-500" />
+                    Network Logs
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLogTypeFilter("user")}>
+                    <Eye className="w-4 h-4 mr-2 text-orange-500" />
+                    User Activity Logs
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -323,6 +378,9 @@ export function SystemLogsTable({ location, isAdmin = false }: SystemLogsTablePr
                   <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider w-16">
                     ID
                   </th>
+                  <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider w-24">
+                    Category
+                  </th>
                   <th className="text-left p-4 text-xs font-bold text-foreground uppercase tracking-wider">
                     Source
                   </th>
@@ -343,6 +401,9 @@ export function SystemLogsTable({ location, isAdmin = false }: SystemLogsTablePr
               <tbody className="divide-y divide-border/30">
                 {filteredLogs.map((log, index) => {
                   const SystemIcon = getSystemIcon(log.system);
+                  const category = getLogCategory(log.system, log.event);
+                  const categoryInfo = logCategoryConfig[category];
+                  const CategoryIcon = categoryInfo.icon;
                   return (
                     <tr
                       key={log.id}
@@ -354,6 +415,14 @@ export function SystemLogsTable({ location, isAdmin = false }: SystemLogsTablePr
                     >
                       <td className="p-4 font-mono text-sm font-semibold text-foreground">
                         {getDisplayId(index)}
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center gap-1.5">
+                          <CategoryIcon className={cn("w-4 h-4", categoryInfo.color)} />
+                          <span className={cn("text-xs font-medium", categoryInfo.color)}>
+                            {categoryInfo.label}
+                          </span>
+                        </div>
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
