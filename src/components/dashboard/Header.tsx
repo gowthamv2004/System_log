@@ -1,8 +1,11 @@
-import { Shield, Bell, Settings, User, Activity } from "lucide-react";
+import { Shield, Bell, Settings, User, Activity, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useNavigate } from "react-router-dom";
 
 export function Header() {
+  const navigate = useNavigate();
+
   return (
     <header className="border-b border-border/50 bg-card/50 backdrop-blur-xl sticky top-0 z-50">
       <div className="container mx-auto px-4 h-16 flex items-center justify-between">
@@ -28,6 +31,16 @@ export function Header() {
             <span className="text-muted-foreground">System Status:</span>
             <span className="text-success font-medium">Operational</span>
           </div>
+
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            className="gap-2 hidden sm:flex"
+            onClick={() => navigate("/setup-guide")}
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>Setup Guide</span>
+          </Button>
 
           <Button variant="ghost" size="icon" className="relative">
             <Bell className="w-5 h-5" />
