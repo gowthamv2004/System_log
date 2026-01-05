@@ -17,8 +17,68 @@ interface WindowsEventLog {
   user?: string;
   processId?: number;
   threadId?: number;
+  logType?: string; // Windows log name (Security, Application, System)
   rawData?: Record<string, unknown>;
 }
+
+// Log category types for IT System Log Analyzer
+type LogCategory = 'system' | 'security' | 'application' | 'service' | 'network' | 'user';
+
+// Determine log category based on event data
+const getLogCategory = (event: WindowsEventLog): LogCategory => {
+  const source = event.source.toLowerCase();
+  const message = (event.message || '').toLowerCase();
+  const logType = (event.logType || '').toLowerCase();
+  const combined = `${source} ${message}`;
+  
+  // Security Logs - Authentication, access control, audit events
+  if (logType === 'security' || source.includes('security') || 
+      source.includes('defender') || source.includes('sysmon') ||
+      source.includes('firewall') || source.includes('auditing') ||
+      combined.includes('login') || combined.includes('logon') ||
+      combined.includes('authentication') || combined.includes('password') ||
+      combined.includes('privilege') || combined.includes('audit') ||
+      combined.includes('failed attempt') || combined.includes('unauthorized')) {
+    return 'security';
+  }
+  
+  // User Activity Logs - Account management, role changes
+  if (combined.includes('user account') || combined.includes('user created') ||
+      combined.includes('user deleted') || combined.includes('password change') ||
+      combined.includes('role') || combined.includes('permission') ||
+      combined.includes('profile') || combined.includes('account')) {
+    return 'user';
+  }
+  
+  // Network & Connectivity Logs
+  if (source.includes('network') || source.includes('wifi') || 
+      source.includes('tcp') || source.includes('dns') || 
+      source.includes('wlan') || source.includes('vpn') ||
+      source.includes('dhcp') || source.includes('http') ||
+      combined.includes('connection') || combined.includes('interface') ||
+      combined.includes('tunnel')) {
+    return 'network';
+  }
+  
+  // Service Control Logs
+  if (source.includes('service control') || source.includes('scm') ||
+      combined.includes('service started') || combined.includes('service stopped') ||
+      combined.includes('service installed') || combined.includes('service restart')) {
+    return 'service';
+  }
+  
+  // Application Logs
+  if (logType === 'application' || source.includes('edge') || 
+      source.includes('chrome') || source.includes('firefox') ||
+      source.includes('task') || source.includes('scheduler') ||
+      combined.includes('application') || combined.includes('app crash') ||
+      combined.includes('runtime error') || combined.includes('exception')) {
+    return 'application';
+  }
+  
+  // Default to System Logs
+  return 'system';
+};
 
 // Map Windows event levels to our severity
 const mapSeverity = (level: string): 'info' | 'warning' | 'critical' | 'success' => {
@@ -59,6 +119,9 @@ serve(async (req) => {
 
       for (const event of events) {
         const severity = mapSeverity(event.level);
+        const logCategory = getLogCategory(event);
+        
+        console.log(`Processing event: source=${event.source}, category=${logCategory}, severity=${severity}`);
         
         const logEntry = {
           location: event.computer || 'Windows Agent',
@@ -70,6 +133,8 @@ serve(async (req) => {
           raw_data: {
             eventId: event.eventId,
             category: event.category,
+            logCategory: logCategory, // IT System Log Analyzer category
+            logType: event.logType,   // Original Windows log name
             processId: event.processId,
             threadId: event.threadId,
             level: event.level,

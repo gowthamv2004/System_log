@@ -35,9 +35,16 @@
 param(
     [string]$ApiEndpoint = "https://hsshcxruxvcatcnpoilw.supabase.co/functions/v1/windows-events",
     [string]$ApiKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhzc2hjeHJ1eHZjYXRjbnBvaWx3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjcwNDQwNzQsImV4cCI6MjA4MjYyMDA3NH0.ZWq8wHqPmCzV_PVvpg4R17Js6aV7EjG8JuUdAt-tocI",
+    # Log Names for IT System Log Analyzer categories:
+    # Security - Authentication, access control, audit events
+    # System - Kernel, hardware, drivers, power events
+    # Application - App crashes, errors, runtime issues
+    # Microsoft-Windows-NetworkProfile/Operational - Network connectivity
+    # Microsoft-Windows-Services/Operational - Service control events
     [string[]]$LogNames = @("Security", "Application", "System"),
     [int]$MaxEvents = 100,
     [int]$IntervalSeconds = 30,
+    [string]$CenterLocation = "",  # Center name for location filtering
     [switch]$RealTime
 )
 
@@ -76,23 +83,28 @@ function Convert-EventToJson {
         default { "Information" }
     }
     
+    # Determine computer name / location
+    $locationName = if ($CenterLocation) { $CenterLocation } else { $script:ComputerName }
+    
     return @{
         eventId = $Event.Id
         source = $Event.ProviderName
         level = $level
         message = $Event.Message
         timestamp = $Event.TimeCreated.ToString("o")
-        computer = $script:ComputerName
+        computer = $locationName
         category = $Event.TaskDisplayName
         user = $Event.UserId.Value
         processId = $Event.ProcessId
         threadId = $Event.ThreadId
+        logType = $Event.LogName  # Track which Windows log this came from
         rawData = @{
             logName = $Event.LogName
             recordId = $Event.RecordId
             keywords = $Event.KeywordsDisplayNames -join ", "
             opcode = $Event.OpcodeDisplayName
             activityId = $Event.ActivityId
+            originalComputer = $script:ComputerName
         }
     }
 }
