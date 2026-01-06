@@ -1,10 +1,30 @@
-import { Shield, Bell, Settings, User, Activity, BookOpen } from "lucide-react";
+import { Shield, Bell, Settings, User, Activity, Play, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 export function Header() {
   const navigate = useNavigate();
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const handleGenerateLogs = async () => {
+    setIsGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-logs', {
+        body: { count: 10, location: 'Main Office' }
+      });
+      
+      if (error) throw error;
+      toast.success(`Generated ${data.count} real-time logs`);
+    } catch (error) {
+      console.error('Error generating logs:', error);
+      toast.error('Failed to generate logs');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
 
   return (
     <header className="border-b border-border/50 bg-card/50 backdrop-blur-xl sticky top-0 z-50">
@@ -33,13 +53,20 @@ export function Header() {
           </div>
 
           <Button 
-            variant="ghost" 
+            variant="default" 
             size="sm" 
-            className="gap-2 hidden sm:flex"
-            onClick={() => navigate("/setup-guide")}
+            className="gap-2"
+            onClick={handleGenerateLogs}
+            disabled={isGenerating}
           >
-            <BookOpen className="w-4 h-4" />
-            <span>Setup Guide</span>
+            {isGenerating ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Play className="w-4 h-4" />
+            )}
+            <span className="hidden sm:inline">
+              {isGenerating ? 'Generating...' : 'Generate Logs'}
+            </span>
           </Button>
 
           <Button variant="ghost" size="icon" className="relative">
