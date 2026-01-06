@@ -18,6 +18,9 @@ export function Header() {
       
       if (error) throw error;
       toast.success(`Generated ${data.count} real-time logs`);
+      
+      // Dispatch event to trigger refetch
+      window.dispatchEvent(new Event('logs-generated'));
     } catch (error) {
       console.error('Error generating logs:', error);
       toast.error('Failed to generate logs');
