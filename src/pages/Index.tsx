@@ -32,8 +32,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 const Index = () => {
   const navigate = useNavigate();
   const { user, role, location, signOut, isAdmin, isAuthenticated, isLoading } = useAuth();
-  const { logs, isConnected } = useRealtimeLogs({ location, isAdmin });
+  const { logs, isConnected, refetch } = useRealtimeLogs({ location, isAdmin });
   const [activeTab, setActiveTab] = useState("dashboard");
+
+  // Listen for log generation events to refetch
+  useEffect(() => {
+    const handleLogsGenerated = () => {
+      refetch();
+    };
+    window.addEventListener('logs-generated', handleLogsGenerated);
+    return () => window.removeEventListener('logs-generated', handleLogsGenerated);
+  }, [refetch]);
 
   // Redirect to auth if not authenticated
   useEffect(() => {

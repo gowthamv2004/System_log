@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 export interface LogEntry {
@@ -20,6 +20,7 @@ interface UseRealtimeLogsReturn {
   logs: LogEntry[];
   isConnected: boolean;
   error: string | null;
+  refetch: () => Promise<void>;
 }
 
 const MAX_LOGS = 100;
@@ -31,30 +32,29 @@ export function useRealtimeLogs(options: UseRealtimeLogsOptions = {}): UseRealti
   const [error, setError] = useState<string | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
+  const fetchLogs = useCallback(async () => {
+    let query = supabase
+      .from("security_logs")
+      .select("*")
+      .order("timestamp", { ascending: false })
+      .limit(MAX_LOGS);
+
+    // Filter by location if not admin and location is set
+    if (!isAdmin && location) {
+      query = query.eq("location", location);
+    }
+
+    const { data, error: fetchError } = await query;
+
+    if (fetchError) {
+      console.error("Error fetching logs:", fetchError);
+      setError("Failed to fetch logs");
+    } else {
+      setLogs(data || []);
+    }
+  }, [isAdmin, location]);
+
   useEffect(() => {
-    // Fetch initial logs from database with location filter
-    const fetchLogs = async () => {
-      let query = supabase
-        .from("security_logs")
-        .select("*")
-        .order("timestamp", { ascending: false })
-        .limit(MAX_LOGS);
-
-      // Filter by location if not admin and location is set
-      if (!isAdmin && location) {
-        query = query.eq("location", location);
-      }
-
-      const { data, error: fetchError } = await query;
-
-      if (fetchError) {
-        console.error("Error fetching logs:", fetchError);
-        setError("Failed to fetch logs");
-      } else {
-        setLogs(data || []);
-      }
-    };
-
     fetchLogs();
 
     // Subscribe to realtime database changes
@@ -95,11 +95,12 @@ export function useRealtimeLogs(options: UseRealtimeLogsOptions = {}): UseRealti
         supabase.removeChannel(channelRef.current);
       }
     };
-  }, [location, isAdmin]);
+  }, [location, isAdmin, fetchLogs]);
 
   return {
     logs,
     isConnected,
     error,
+    refetch: fetchLogs,
   };
 }
