@@ -73,7 +73,7 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
+      <Header userLocation={location} isAdmin={isAdmin} />
 
       {/* User Info Bar */}
       <div className="border-b border-border/50 bg-card/50">
