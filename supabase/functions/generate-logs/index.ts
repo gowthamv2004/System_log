@@ -96,16 +96,22 @@ function getRandomElement<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)]
 }
 
-function generateLog(location: string) {
+const locations = [
+  'Delhi HQ', 'Mumbai Sector', 'Bangalore Center', 'Chennai Office',
+  'Kolkata Unit', 'Hyderabad Unit'
+]
+
+function generateLog(location?: string) {
   const categories = Object.keys(logTemplates) as (keyof typeof logTemplates)[]
   const category = getRandomElement(categories)
   const template = getRandomElement(logTemplates[category])
+  const logLocation = location || getRandomElement(locations)
   
   return {
     event: template.event,
     severity: template.severity,
     system: getRandomElement(systems),
-    location,
+    location: logLocation,
     source: getRandomElement(sources),
     raw_data: {
       category,

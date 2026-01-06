@@ -1,23 +1,29 @@
 import { Shield, Bell, Settings, User, Activity, Play, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
-export function Header() {
-  const navigate = useNavigate();
+interface HeaderProps {
+  userLocation?: string | null;
+  isAdmin?: boolean;
+}
+
+export function Header({ userLocation, isAdmin }: HeaderProps) {
   const [isGenerating, setIsGenerating] = useState(false);
 
   const handleGenerateLogs = async () => {
     setIsGenerating(true);
     try {
+      // Generate for user's location, or random locations if admin
+      const location = isAdmin ? undefined : (userLocation || 'Delhi HQ');
+      
       const { data, error } = await supabase.functions.invoke('generate-logs', {
-        body: { count: 10, location: 'Main Office' }
+        body: { count: 10, location }
       });
       
       if (error) throw error;
-      toast.success(`Generated ${data.count} real-time logs`);
+      toast.success(`Generated ${data.count} logs for ${location || 'all locations'}`);
       
       // Dispatch event to trigger refetch
       window.dispatchEvent(new Event('logs-generated'));
@@ -90,8 +96,8 @@ export function Header() {
               <User className="w-4 h-4 text-primary" />
             </div>
             <div className="text-left">
-              <p className="text-sm font-medium">Admin</p>
-              <p className="text-xs text-muted-foreground">Sector HQ</p>
+              <p className="text-sm font-medium">{isAdmin ? 'Admin' : 'Analyst'}</p>
+              <p className="text-xs text-muted-foreground">{userLocation || 'All Centers'}</p>
             </div>
           </Button>
         </div>
