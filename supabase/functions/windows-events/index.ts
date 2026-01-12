@@ -1,99 +1,176 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+// Windows Event Log structure
 interface WindowsEventLog {
   eventId?: number;
-  source: string;
-  level: 'Information' | 'Warning' | 'Error' | 'Critical' | 'Verbose';
-  message: string;
+  source?: string;
+  level?: string;
+  message?: string;
   timestamp?: string;
   computer?: string;
   category?: string;
-  user?: string;
+  user?: string | null;
   processId?: number;
   threadId?: number;
-  logType?: string; // Windows log name (Security, Application, System)
+  logType?: string;
   rawData?: Record<string, unknown>;
 }
 
-// Log category types for IT System Log Analyzer
-type LogCategory = 'system' | 'security' | 'application' | 'service' | 'network' | 'user';
+// Input validation constants
+const MAX_EVENTS_PER_REQUEST = 100;
+const MAX_MESSAGE_LENGTH = 5000;
+const MAX_STRING_LENGTH = 500;
 
-// Determine log category based on event data
-const getLogCategory = (event: WindowsEventLog): LogCategory => {
-  const source = event.source.toLowerCase();
+// Validate a single event
+function validateEvent(event: unknown, index: number): { valid: boolean; error?: string; data?: WindowsEventLog } {
+  if (!event || typeof event !== 'object') {
+    return { valid: false, error: `Event at index ${index} must be an object` };
+  }
+
+  const e = event as Record<string, unknown>;
+
+  // Sanitize and validate fields
+  const sanitized: WindowsEventLog = {};
+
+  if (e.eventId !== undefined) {
+    if (typeof e.eventId !== 'number' || e.eventId < 0 || e.eventId > 65535) {
+      return { valid: false, error: `Event ${index}: eventId must be a number between 0 and 65535` };
+    }
+    sanitized.eventId = e.eventId;
+  }
+
+  if (e.source !== undefined) {
+    if (typeof e.source !== 'string') {
+      return { valid: false, error: `Event ${index}: source must be a string` };
+    }
+    sanitized.source = e.source.slice(0, MAX_STRING_LENGTH);
+  }
+
+  if (e.level !== undefined) {
+    if (typeof e.level !== 'string') {
+      return { valid: false, error: `Event ${index}: level must be a string` };
+    }
+    sanitized.level = e.level.slice(0, 50);
+  }
+
+  if (e.message !== undefined) {
+    if (typeof e.message !== 'string') {
+      return { valid: false, error: `Event ${index}: message must be a string` };
+    }
+    sanitized.message = e.message.slice(0, MAX_MESSAGE_LENGTH);
+  }
+
+  if (e.timestamp !== undefined) {
+    if (typeof e.timestamp !== 'string') {
+      return { valid: false, error: `Event ${index}: timestamp must be a string` };
+    }
+    sanitized.timestamp = e.timestamp.slice(0, 50);
+  }
+
+  if (e.computer !== undefined) {
+    if (typeof e.computer !== 'string') {
+      return { valid: false, error: `Event ${index}: computer must be a string` };
+    }
+    sanitized.computer = e.computer.slice(0, MAX_STRING_LENGTH);
+  }
+
+  if (e.category !== undefined && e.category !== null) {
+    if (typeof e.category !== 'string') {
+      return { valid: false, error: `Event ${index}: category must be a string` };
+    }
+    sanitized.category = e.category.slice(0, MAX_STRING_LENGTH);
+  }
+
+  if (e.user !== undefined && e.user !== null) {
+    if (typeof e.user !== 'string') {
+      return { valid: false, error: `Event ${index}: user must be a string` };
+    }
+    sanitized.user = e.user.slice(0, MAX_STRING_LENGTH);
+  }
+
+  if (e.logType !== undefined) {
+    if (typeof e.logType !== 'string') {
+      return { valid: false, error: `Event ${index}: logType must be a string` };
+    }
+    sanitized.logType = e.logType.slice(0, 100);
+  }
+
+  // Raw data is optional, just ensure it's an object if present
+  if (e.rawData !== undefined && typeof e.rawData === 'object') {
+    sanitized.rawData = e.rawData as Record<string, unknown>;
+  }
+
+  return { valid: true, data: sanitized };
+}
+
+type LogCategory = "system" | "security" | "application" | "network" | "service" | "user";
+
+function getLogCategory(event: WindowsEventLog): LogCategory {
+  const source = (event.source || '').toLowerCase();
   const message = (event.message || '').toLowerCase();
   const logType = (event.logType || '').toLowerCase();
   const combined = `${source} ${message}`;
   
-  // Security Logs - Authentication, access control, audit events
+  // Security logs
   if (logType === 'security' || source.includes('security') || 
-      source.includes('defender') || source.includes('sysmon') ||
-      source.includes('firewall') || source.includes('auditing') ||
-      combined.includes('login') || combined.includes('logon') ||
+      source.includes('audit') || source.includes('sysmon') ||
+      source.includes('defender') || source.includes('firewall') ||
+      combined.includes('logon') || combined.includes('login') ||
       combined.includes('authentication') || combined.includes('password') ||
-      combined.includes('privilege') || combined.includes('audit') ||
-      combined.includes('failed attempt') || combined.includes('unauthorized')) {
+      combined.includes('privilege') || combined.includes('access')) {
     return 'security';
   }
   
-  // User Activity Logs - Account management, role changes
+  // User activity
   if (combined.includes('user account') || combined.includes('user created') ||
       combined.includes('user deleted') || combined.includes('password change') ||
-      combined.includes('role') || combined.includes('permission') ||
-      combined.includes('profile') || combined.includes('account')) {
+      combined.includes('role') || combined.includes('permission')) {
     return 'user';
   }
   
-  // Network & Connectivity Logs
-  if (source.includes('network') || source.includes('wifi') || 
-      source.includes('tcp') || source.includes('dns') || 
-      source.includes('wlan') || source.includes('vpn') ||
-      source.includes('dhcp') || source.includes('http') ||
-      combined.includes('connection') || combined.includes('interface') ||
-      combined.includes('tunnel')) {
+  // Network logs
+  if (source.includes('tcpip') || source.includes('dns') || 
+      source.includes('dhcp') || source.includes('network') ||
+      source.includes('vpn') || source.includes('wlan') ||
+      combined.includes('connection') || combined.includes('firewall')) {
     return 'network';
   }
   
-  // Service Control Logs
+  // Service logs
   if (source.includes('service control') || source.includes('scm') ||
-      combined.includes('service started') || combined.includes('service stopped') ||
-      combined.includes('service installed') || combined.includes('service restart')) {
+      combined.includes('service started') || combined.includes('service stopped')) {
     return 'service';
   }
   
-  // Application Logs
-  if (logType === 'application' || source.includes('edge') || 
-      source.includes('chrome') || source.includes('firefox') ||
-      source.includes('task') || source.includes('scheduler') ||
-      combined.includes('application') || combined.includes('app crash') ||
-      combined.includes('runtime error') || combined.includes('exception')) {
+  // Application logs
+  if (logType === 'application' || source.includes('application') ||
+      source.includes('edge') || source.includes('chrome')) {
     return 'application';
   }
   
-  // Default to System Logs
   return 'system';
-};
+}
 
-// Map Windows event levels to our severity
-const mapSeverity = (level: string): 'info' | 'warning' | 'critical' | 'success' => {
-  switch (level.toLowerCase()) {
-    case 'critical':
-    case 'error':
-      return 'critical';
-    case 'warning':
-      return 'warning';
-    case 'verbose':
-    case 'information':
-    default:
-      return 'info';
+function mapSeverity(level: string): 'info' | 'warning' | 'critical' | 'success' {
+  const normalizedLevel = level?.toLowerCase() || '';
+  
+  if (normalizedLevel === 'critical' || normalizedLevel === 'error') {
+    return 'critical';
   }
-};
+  if (normalizedLevel === 'warning') {
+    return 'warning';
+  }
+  if (normalizedLevel === 'verbose' || normalizedLevel === 'debug') {
+    return 'success';
+  }
+  return 'info';
+}
 
 serve(async (req) => {
   // Handle CORS preflight
@@ -101,131 +178,177 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+  const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const expectedApiKey = Deno.env.get('SUPABASE_ANON_KEY');
+  
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
   try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    // API key authentication for external agents (PowerShell script)
+    // The apikey header is validated against the Supabase anon key
+    const apiKey = req.headers.get('apikey');
+    
+    if (!apiKey || apiKey !== expectedApiKey) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Invalid or missing API key' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     if (req.method === 'POST') {
       const body = await req.json();
       
-      // Support both single event and batch events
-      const events: WindowsEventLog[] = Array.isArray(body.events) ? body.events : [body.event || body];
-      
-      console.log(`Received ${events.length} Windows event(s)`);
-      
-      const processedLogs = [];
-      const processedAlerts = [];
+      // Handle both single event and batch events
+      let events: unknown[] = [];
+      if (body.events && Array.isArray(body.events)) {
+        events = body.events;
+      } else if (body.event) {
+        events = [body.event];
+      } else if (!body.events && !body.event) {
+        // If body itself looks like an event
+        events = [body];
+      }
 
-      for (const event of events) {
-        const severity = mapSeverity(event.level);
-        const logCategory = getLogCategory(event);
-        
-        console.log(`Processing event: source=${event.source}, category=${logCategory}, severity=${severity}`);
+      // Validate event count
+      if (events.length === 0) {
+        return new Response(
+          JSON.stringify({ error: 'No events provided' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (events.length > MAX_EVENTS_PER_REQUEST) {
+        return new Response(
+          JSON.stringify({ error: `Maximum ${MAX_EVENTS_PER_REQUEST} events per request` }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // Validate and sanitize all events
+      const validatedEvents: WindowsEventLog[] = [];
+      for (let i = 0; i < events.length; i++) {
+        const validation = validateEvent(events[i], i);
+        if (!validation.valid) {
+          return new Response(
+            JSON.stringify({ error: validation.error }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+        validatedEvents.push(validation.data!);
+      }
+
+      console.log(`Received ${validatedEvents.length} validated Windows event(s)`);
+
+      const processedLogs = [];
+      const alertsToCreate = [];
+      
+      for (const event of validatedEvents) {
+        const category = getLogCategory(event);
+        const severity = mapSeverity(event.level || 'Information');
         
         const logEntry = {
-          location: event.computer || 'Windows Agent',
-          system: event.source,
-          event: event.message,
-          severity,
-          source: event.user || 'SYSTEM',
           timestamp: event.timestamp || new Date().toISOString(),
+          location: event.computer || 'Unknown',
+          system: event.source || 'Windows',
+          event: event.message || `Event ID: ${event.eventId}`,
+          severity,
+          source: event.user || 'System',
           raw_data: {
             eventId: event.eventId,
             category: event.category,
-            logCategory: logCategory, // IT System Log Analyzer category
-            logType: event.logType,   // Original Windows log name
+            logType: event.logType,
             processId: event.processId,
             threadId: event.threadId,
-            level: event.level,
+            analysisCategory: category,
             ...event.rawData,
           },
           threat_score: severity === 'critical' ? 80 : severity === 'warning' ? 50 : 10,
         };
 
-        const { data: logData, error: logError } = await supabase
-          .from('security_logs')
-          .insert(logEntry)
-          .select()
-          .single();
-
-        if (logError) {
-          console.error('Error inserting log:', logError);
-          continue;
-        }
-
-        processedLogs.push(logData);
+        processedLogs.push(logEntry);
 
         // Create alert for critical/warning events
         if (severity === 'critical' || severity === 'warning') {
-          const alertEntry = {
-            title: `Windows Event: ${event.source}`,
-            description: event.message,
+          alertsToCreate.push({
+            title: logEntry.event.slice(0, 200),
+            description: `${logEntry.system} at ${logEntry.location}`,
             severity,
-            location: event.computer || 'Windows Agent',
-            log_id: logData?.id,
-          };
+            location: logEntry.location,
+          });
+        }
+      }
 
-          const { data: alertData, error: alertError } = await supabase
+      // Batch insert logs
+      const { data: insertedLogs, error: logsError } = await supabase
+        .from('security_logs')
+        .insert(processedLogs)
+        .select('id');
+
+      if (logsError) {
+        console.error('Error inserting logs:', logsError);
+        throw logsError;
+      }
+
+      // Create alerts with log IDs
+      if (alertsToCreate.length > 0 && insertedLogs) {
+        const alertsWithLogIds = alertsToCreate.map((alert, index) => ({
+          ...alert,
+          log_id: insertedLogs[index]?.id,
+        })).filter(a => a.log_id);
+
+        if (alertsWithLogIds.length > 0) {
+          const { error: alertsError } = await supabase
             .from('alerts')
-            .insert(alertEntry)
-            .select()
-            .single();
+            .insert(alertsWithLogIds);
 
-          if (!alertError && alertData) {
-            processedAlerts.push(alertData);
+          if (alertsError) {
+            console.error('Error creating alerts:', alertsError);
           }
         }
       }
 
-      return new Response(JSON.stringify({
-        success: true,
-        processed: processedLogs.length,
-        alerts: processedAlerts.length,
-        logs: processedLogs,
-      }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      console.log(`Processed ${processedLogs.length} Windows events, created ${alertsToCreate.length} alerts`);
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          processed: processedLogs.length,
+          alerts: alertsToCreate.length,
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
-    // GET endpoint for testing/status
     if (req.method === 'GET') {
-      return new Response(JSON.stringify({
-        status: 'active',
-        message: 'Windows Event Log API is ready to receive events',
-        endpoints: {
-          POST: 'Send Windows events in the body as { event: {...} } or { events: [...] }',
-        },
-        eventFormat: {
-          source: 'string (required) - Event source like Edge, Chrome, Security',
-          level: 'string (required) - Information, Warning, Error, Critical, Verbose',
-          message: 'string (required) - Event message',
-          eventId: 'number (optional) - Windows Event ID',
-          computer: 'string (optional) - Computer name',
-          category: 'string (optional) - Event category',
-          user: 'string (optional) - User name',
-          timestamp: 'string (optional) - ISO timestamp',
-          rawData: 'object (optional) - Additional raw data',
-        },
-      }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      // Status endpoint
+      return new Response(
+        JSON.stringify({
+          status: 'active',
+          message: 'Windows Event Log collector is running',
+          endpoints: {
+            POST: 'Submit Windows events',
+            GET: 'Status check',
+          },
+          limits: {
+            maxEventsPerRequest: MAX_EVENTS_PER_REQUEST,
+            maxMessageLength: MAX_MESSAGE_LENGTH,
+          },
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
-    return new Response('Method not allowed', { 
-      status: 405,
-      headers: corsHeaders 
-    });
-
+    return new Response(
+      JSON.stringify({ error: 'Method not allowed' }),
+      { status: 405, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
   } catch (error: unknown) {
+    console.error('Error processing Windows events:', error);
     const message = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Error processing Windows event:', message);
-    return new Response(JSON.stringify({ 
-      success: false, 
-      error: message 
-    }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({ error: message }),
+      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
   }
 });

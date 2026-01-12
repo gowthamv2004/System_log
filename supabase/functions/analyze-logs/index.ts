@@ -6,25 +6,128 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+// Input validation
+interface LogEntry {
+  id?: string;
+  timestamp?: string;
+  location?: string;
+  system?: string;
+  event?: string;
+  severity?: string;
+  source?: string;
+}
+
+const MAX_LOGS = 100;
+const MAX_LOG_EVENT_LENGTH = 2000;
+
+function validateAndSanitizeLogs(logs: unknown): { valid: boolean; error?: string; data?: LogEntry[] } {
+  if (!Array.isArray(logs)) {
+    return { valid: false, error: 'logs must be an array' };
+  }
+
+  if (logs.length === 0) {
+    return { valid: false, error: 'logs array cannot be empty' };
+  }
+
+  if (logs.length > MAX_LOGS) {
+    return { valid: false, error: `Maximum ${MAX_LOGS} logs allowed per request` };
+  }
+
+  const sanitizedLogs: LogEntry[] = [];
+
+  for (let i = 0; i < logs.length; i++) {
+    const log = logs[i];
+    if (!log || typeof log !== 'object') {
+      return { valid: false, error: `Log at index ${i} must be an object` };
+    }
+
+    const l = log as Record<string, unknown>;
+    
+    // Sanitize and truncate strings
+    const sanitizedLog: LogEntry = {
+      id: typeof l.id === 'string' ? l.id.slice(0, 100) : undefined,
+      timestamp: typeof l.timestamp === 'string' ? l.timestamp.slice(0, 50) : undefined,
+      location: typeof l.location === 'string' ? l.location.slice(0, 200) : undefined,
+      system: typeof l.system === 'string' ? l.system.slice(0, 500) : undefined,
+      event: typeof l.event === 'string' ? l.event.slice(0, MAX_LOG_EVENT_LENGTH) : undefined,
+      severity: typeof l.severity === 'string' ? l.severity.slice(0, 20) : undefined,
+      source: typeof l.source === 'string' ? l.source.slice(0, 500) : undefined,
+    };
+
+    sanitizedLogs.push(sanitizedLog);
+  }
+
+  return { valid: true, data: sanitizedLogs };
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const { logs, analysisType = 'threat' } = await req.json();
-    
-    const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
-    if (!LOVABLE_API_KEY) {
-      throw new Error('LOVABLE_API_KEY is not configured');
+    // Authentication check
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Missing or invalid authorization header' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const lovableApiKey = Deno.env.get('LOVABLE_API_KEY');
 
-    const logsText = logs.map((log: any) => 
-      `[${log.timestamp}] ${log.location} - ${log.system}: ${log.event} (${log.severity}) from ${log.source}`
+    if (!lovableApiKey) {
+      throw new Error('LOVABLE_API_KEY is not configured');
+    }
+
+    // Verify the user's token
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } }
+    });
+
+    const token = authHeader.replace('Bearer ', '');
+    const { data: claimsData, error: claimsError } = await userClient.auth.getUser(token);
+
+    if (claimsError || !claimsData.user) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Invalid token' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    console.log(`Analysis requested by user: ${claimsData.user.email}`);
+
+    // Parse and validate request body
+    const body = await req.json();
+    const { logs, analysisType = 'threat' } = body;
+
+    // Validate analysis type
+    const validTypes = ['threat', 'summary', 'anomaly'];
+    if (!validTypes.includes(analysisType)) {
+      return new Response(
+        JSON.stringify({ error: `analysisType must be one of: ${validTypes.join(', ')}` }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Validate logs
+    const validation = validateAndSanitizeLogs(logs);
+    if (!validation.valid) {
+      return new Response(
+        JSON.stringify({ error: `Validation failed: ${validation.error}` }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const sanitizedLogs = validation.data!;
+
+    // Format logs for analysis
+    const logsText = sanitizedLogs.map((log) => 
+      `[${log.timestamp || 'N/A'}] [${log.severity?.toUpperCase() || 'INFO'}] ${log.location || 'Unknown'} - ${log.system || 'Unknown'}: ${log.event || 'No event'}`
     ).join('\n');
 
     const systemPrompt = analysisType === 'threat' 
@@ -41,13 +144,14 @@ serve(async (req) => {
          Provide a brief summary of the activity, highlighting any concerns.
          Format as JSON with keys: summary, concerns (array), stats (object with counts by severity)`;
 
-    console.log(`Analyzing ${logs.length} logs with type: ${analysisType}`);
+    console.log(`Analyzing ${sanitizedLogs.length} logs with type: ${analysisType}`);
 
-    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+    // Call AI API
+    const aiResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${LOVABLE_API_KEY}`,
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${lovableApiKey}`,
       },
       body: JSON.stringify({
         model: 'google/gemini-2.5-flash',
@@ -59,28 +163,34 @@ serve(async (req) => {
       }),
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('AI Gateway error:', response.status, errorText);
+    if (!aiResponse.ok) {
+      const errorText = await aiResponse.text();
+      console.error('AI API error:', errorText);
       
-      if (response.status === 429) {
-        return new Response(JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }), {
-          status: 429,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
+      if (aiResponse.status === 429) {
+        return new Response(
+          JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }),
+          { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
       }
-      if (response.status === 402) {
-        return new Response(JSON.stringify({ error: 'AI credits exhausted. Please add more credits.' }), {
-          status: 402,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
+      if (aiResponse.status === 402) {
+        return new Response(
+          JSON.stringify({ error: 'AI credits exhausted. Please add more credits.' }),
+          { status: 402, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
       }
-      throw new Error(`AI Gateway error: ${response.status}`);
+      
+      throw new Error(`AI API error: ${aiResponse.status}`);
     }
 
-    const data = await response.json();
-    const analysisContent = data.choices[0].message.content;
-    
+    const aiData = await aiResponse.json();
+    const analysisContent = aiData.choices?.[0]?.message?.content;
+
+    if (!analysisContent) {
+      throw new Error('No analysis content received from AI');
+    }
+
+    // Parse AI response
     let analysis;
     try {
       analysis = JSON.parse(analysisContent);
@@ -88,21 +198,26 @@ serve(async (req) => {
       analysis = { summary: analysisContent, threatLevel: 'UNKNOWN' };
     }
 
-    // Store analysis in database
-    const logIds = logs.map((l: any) => l.id).filter(Boolean);
-    if (logIds.length > 0) {
-      const { error: insertError } = await supabase.from('ai_analysis').insert({
-        log_ids: logIds,
+    // Store analysis in database (using service role)
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    const logIds = sanitizedLogs
+      .map((log) => log.id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+
+    const { error: insertError } = await supabase
+      .from('ai_analysis')
+      .insert({
+        log_ids: logIds.length > 0 ? logIds : ['manual-analysis'],
         analysis_type: analysisType,
-        summary: analysis.summary,
-        threat_level: analysis.threatLevel,
-        patterns_detected: analysis.patterns || analysis.concerns,
-        recommendations: analysis.recommendations,
+        threat_level: analysis.threatLevel || null,
+        summary: analysis.summary || null,
+        patterns_detected: analysis.patterns || analysis.concerns || null,
+        recommendations: analysis.recommendations || null,
       });
-      
-      if (insertError) {
-        console.error('Error storing analysis:', insertError);
-      }
+
+    if (insertError) {
+      console.error('Failed to store analysis:', insertError);
     }
 
     console.log('Analysis complete:', analysis.threatLevel || 'N/A');

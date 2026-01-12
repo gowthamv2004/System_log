@@ -1,9 +1,10 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+};
 
 const logTemplates = {
   system: [
@@ -78,34 +79,34 @@ const logTemplates = {
     { event: 'Sensitive data copied to external drive', severity: 'critical' },
     { event: 'After-hours login detected: 2:30 AM local time', severity: 'warning' },
   ],
-}
+};
 
 const systems = [
   'WORKSTATION-001', 'WORKSTATION-002', 'SERVER-DC01', 'SERVER-WEB01',
   'LAPTOP-ADMIN', 'DESKTOP-HR01', 'SERVER-DB01', 'WORKSTATION-DEV',
   'LAPTOP-SALES01', 'SERVER-FILE01'
-]
+];
 
 const sources = [
   'Windows Event Log', 'Security Center', 'Windows Defender',
   'Application Monitor', 'Network Monitor', 'User Activity Tracker',
   'Service Manager', 'Firewall', 'Audit Log', 'System Monitor'
-]
+];
 
 function getRandomElement<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)]
+  return arr[Math.floor(Math.random() * arr.length)];
 }
 
 const locations = [
   'Delhi HQ', 'Mumbai Sector', 'Bangalore Center', 'Chennai Office',
   'Kolkata Unit', 'Hyderabad Unit'
-]
+];
 
 function generateLog(location?: string) {
-  const categories = Object.keys(logTemplates) as (keyof typeof logTemplates)[]
-  const category = getRandomElement(categories)
-  const template = getRandomElement(logTemplates[category])
-  const logLocation = location || getRandomElement(locations)
+  const categories = Object.keys(logTemplates) as (keyof typeof logTemplates)[];
+  const category = getRandomElement(categories);
+  const template = getRandomElement(logTemplates[category]);
+  const logLocation = location || getRandomElement(locations);
   
   return {
     event: template.event,
@@ -121,44 +122,115 @@ function generateLog(location?: string) {
       eventId: Math.floor(Math.random() * 10000),
       provider: getRandomElement(sources),
       timestamp: new Date().toISOString(),
+      generated: true,
     }
-  }
+  };
 }
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders })
+    return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    )
+    // Authentication check
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Missing or invalid authorization header' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
-    const { count = 5, location = 'Main Office' } = await req.json().catch(() => ({}))
-    
-    const logs = Array.from({ length: Math.min(count, 20) }, () => generateLog(location))
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+
+    // Verify the user's token
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } }
+    });
+
+    const token = authHeader.replace('Bearer ', '');
+    const { data: claimsData, error: claimsError } = await userClient.auth.getUser(token);
+
+    if (claimsError || !claimsData.user) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Invalid token' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    console.log(`Generate logs requested by user: ${claimsData.user.email}`);
+
+    // Validate request body
+    const body = await req.json().catch(() => ({}));
+    let count = body.count ?? 10;
+    const location = body.location;
+
+    // Validate count
+    if (typeof count !== 'number' || count < 1) {
+      count = 10;
+    }
+    count = Math.min(count, 50); // Max 50 logs per request
+
+    // Validate location if provided
+    if (location !== undefined && typeof location !== 'string') {
+      return new Response(
+        JSON.stringify({ error: 'location must be a string' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const sanitizedLocation = location ? location.slice(0, 200) : undefined;
+
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    const logs = Array.from({ length: count }, () => generateLog(sanitizedLocation));
     
     const { data, error } = await supabase
       .from('security_logs')
       .insert(logs)
-      .select()
+      .select();
 
-    if (error) throw error
+    if (error) throw error;
 
-    console.log(`Generated ${logs.length} sample logs for ${location}`)
+    // Create alerts for critical/warning events
+    const alertLogs = logs.filter(l => l.severity === 'critical' || l.severity === 'warning');
+    if (alertLogs.length > 0 && data) {
+      const alerts = alertLogs.map((log, index) => {
+        const matchingLog = data.find(d => d.event === log.event && d.location === log.location);
+        return {
+          log_id: matchingLog?.id,
+          title: log.event,
+          description: `${log.system} at ${log.location} - Source: ${log.source}`,
+          severity: log.severity,
+          location: log.location,
+        };
+      }).filter(a => a.log_id);
+
+      if (alerts.length > 0) {
+        await supabase.from('alerts').insert(alerts);
+      }
+    }
+
+    console.log(`Generated ${logs.length} sample logs for ${sanitizedLocation || 'random locations'}`);
 
     return new Response(
-      JSON.stringify({ success: true, count: logs.length, logs: data }),
+      JSON.stringify({ 
+        success: true, 
+        count: logs.length, 
+        location: sanitizedLocation || 'random',
+        message: `Generated ${logs.length} test logs`
+      }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
+    );
   } catch (error) {
-    console.error('Error generating logs:', error)
-    const message = error instanceof Error ? error.message : 'Unknown error'
+    console.error('Error generating logs:', error);
+    const message = error instanceof Error ? error.message : 'Unknown error';
     return new Response(
       JSON.stringify({ error: message }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
+    );
   }
-})
+});
