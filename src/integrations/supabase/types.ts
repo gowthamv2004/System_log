@@ -14,6 +14,39 @@ export type Database = {
   }
   public: {
     Tables: {
+      agent_api_keys: {
+        Row: {
+          api_key_hash: string
+          created_at: string | null
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean | null
+          last_used_at: string | null
+          location: string
+        }
+        Insert: {
+          api_key_hash: string
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          last_used_at?: string | null
+          location: string
+        }
+        Update: {
+          api_key_hash?: string
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          last_used_at?: string | null
+          location?: string
+        }
+        Relationships: []
+      }
       ai_analysis: {
         Row: {
           analysis_type: string
@@ -231,6 +264,13 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      validate_agent_api_key: {
+        Args: { api_key_hash_input: string }
+        Returns: {
+          is_valid: boolean
+          location: string
+        }[]
       }
     }
     Enums: {

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Users, Shield, Settings, UserCheck, UserX, Save, RefreshCw } from "lucide-react";
+import { Users, Shield, Settings, UserCheck, Save, RefreshCw, Key, Copy, Trash2, Plus, MapPin } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,15 +22,26 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { format } from "date-fns";
 
 interface UserWithRole {
   id: string;
   user_id: string;
   email: string;
   full_name: string | null;
+  location: string | null;
   role: "admin" | "analyst";
   created_at: string;
 }
@@ -41,10 +52,57 @@ interface SystemSettings {
   email_alerts_enabled: boolean;
 }
 
+interface AgentApiKey {
+  id: string;
+  location: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+// Generate a secure random API key
+function generateApiKey(): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const prefix = 'crpf_agent_';
+  let key = prefix;
+  for (let i = 0; i < 32; i++) {
+    key += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return key;
+}
+
+// Hash function for API key
+async function hashApiKey(apiKey: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(apiKey);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Available locations for the system
+const LOCATIONS = [
+  "Delhi HQ",
+  "Mumbai Sector",
+  "Bangalore Center",
+  "Chennai Office",
+  "Kolkata Region",
+  "Hyderabad Zone",
+  "Pune Office",
+  "Ahmedabad Center",
+  "Jaipur Office",
+  "Lucknow Region",
+  "Chandigarh Zone",
+  "Bhopal Center",
+];
+
 export function AdminPanel() {
   const { user } = useAuth();
   const [users, setUsers] = useState<UserWithRole[]>([]);
+  const [apiKeys, setApiKeys] = useState<AgentApiKey[]>([]);
   const [loading, setLoading] = useState(true);
+  const [apiKeysLoading, setApiKeysLoading] = useState(true);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [settings, setSettings] = useState<SystemSettings>({
     warning_threshold: 10,
@@ -52,10 +110,18 @@ export function AdminPanel() {
     email_alerts_enabled: true,
   });
   const [savingSettings, setSavingSettings] = useState(false);
+  
+  // New API key dialog state
+  const [newKeyDialogOpen, setNewKeyDialogOpen] = useState(false);
+  const [newKeyLocation, setNewKeyLocation] = useState("");
+  const [newKeyDescription, setNewKeyDescription] = useState("");
+  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+  const [creatingKey, setCreatingKey] = useState(false);
 
   useEffect(() => {
     fetchUsers();
     fetchSettings();
+    fetchApiKeys();
   }, []);
 
   const fetchUsers = async () => {
@@ -82,6 +148,7 @@ export function AdminPanel() {
           user_id: profile.user_id,
           email: profile.email || "",
           full_name: profile.full_name,
+          location: profile.location,
           role: (userRole?.role as "admin" | "analyst") || "analyst",
           created_at: profile.created_at,
         };
@@ -93,6 +160,24 @@ export function AdminPanel() {
       toast.error("Failed to load users");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchApiKeys = async () => {
+    setApiKeysLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("agent_api_keys")
+        .select("id, location, description, is_active, created_at, last_used_at")
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      setApiKeys(data || []);
+    } catch (error) {
+      console.error("Error fetching API keys:", error);
+      toast.error("Failed to load API keys");
+    } finally {
+      setApiKeysLoading(false);
     }
   };
 
@@ -143,6 +228,106 @@ export function AdminPanel() {
     }
   };
 
+  const updateUserLocation = async (userId: string, newLocation: string) => {
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ location: newLocation })
+        .eq("user_id", userId);
+
+      if (error) throw error;
+
+      setUsers((prev) =>
+        prev.map((u) => (u.user_id === userId ? { ...u, location: newLocation } : u))
+      );
+
+      toast.success(`User location updated to ${newLocation}`);
+    } catch (error) {
+      console.error("Error updating location:", error);
+      toast.error("Failed to update user location");
+    }
+  };
+
+  const createApiKey = async () => {
+    if (!newKeyLocation) {
+      toast.error("Please select a location");
+      return;
+    }
+
+    setCreatingKey(true);
+    try {
+      const apiKey = generateApiKey();
+      const apiKeyHash = await hashApiKey(apiKey);
+
+      const { error } = await supabase.from("agent_api_keys").insert({
+        location: newKeyLocation,
+        description: newKeyDescription || null,
+        api_key_hash: apiKeyHash,
+        created_by: user?.id,
+      });
+
+      if (error) throw error;
+
+      setGeneratedKey(apiKey);
+      fetchApiKeys();
+      toast.success("API key created successfully");
+    } catch (error) {
+      console.error("Error creating API key:", error);
+      toast.error("Failed to create API key");
+    } finally {
+      setCreatingKey(false);
+    }
+  };
+
+  const toggleApiKeyStatus = async (keyId: string, currentStatus: boolean) => {
+    try {
+      const { error } = await supabase
+        .from("agent_api_keys")
+        .update({ is_active: !currentStatus })
+        .eq("id", keyId);
+
+      if (error) throw error;
+
+      setApiKeys((prev) =>
+        prev.map((k) => (k.id === keyId ? { ...k, is_active: !currentStatus } : k))
+      );
+
+      toast.success(`API key ${!currentStatus ? "activated" : "deactivated"}`);
+    } catch (error) {
+      console.error("Error toggling API key:", error);
+      toast.error("Failed to update API key status");
+    }
+  };
+
+  const deleteApiKey = async (keyId: string) => {
+    try {
+      const { error } = await supabase
+        .from("agent_api_keys")
+        .delete()
+        .eq("id", keyId);
+
+      if (error) throw error;
+
+      setApiKeys((prev) => prev.filter((k) => k.id !== keyId));
+      toast.success("API key deleted");
+    } catch (error) {
+      console.error("Error deleting API key:", error);
+      toast.error("Failed to delete API key");
+    }
+  };
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast.success("Copied to clipboard");
+  };
+
+  const resetNewKeyDialog = () => {
+    setNewKeyLocation("");
+    setNewKeyDescription("");
+    setGeneratedKey(null);
+    setNewKeyDialogOpen(false);
+  };
+
   const saveSettings = async () => {
     if (!user?.id) return;
     
@@ -171,6 +356,7 @@ export function AdminPanel() {
 
   const adminCount = users.filter((u) => u.role === "admin").length;
   const analystCount = users.filter((u) => u.role === "analyst").length;
+  const activeKeysCount = apiKeys.filter((k) => k.is_active).length;
 
   return (
     <div className="space-y-6">
@@ -178,17 +364,17 @@ export function AdminPanel() {
         <div>
           <h2 className="text-2xl font-bold text-foreground">Admin Panel</h2>
           <p className="text-muted-foreground">
-            Manage users, roles, and system settings
+            Manage users, roles, agent API keys, and system settings
           </p>
         </div>
-        <Button onClick={fetchUsers} variant="outline" className="gap-2">
+        <Button onClick={() => { fetchUsers(); fetchApiKeys(); }} variant="outline" className="gap-2">
           <RefreshCw className="w-4 h-4" />
           Refresh
         </Button>
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card className="glass-card">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -236,6 +422,22 @@ export function AdminPanel() {
             </div>
           </CardContent>
         </Card>
+
+        <Card className="glass-card">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Active Agent Keys
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-3">
+              <Key className="w-8 h-8 text-warning" />
+              <span className="text-3xl font-bold text-foreground">
+                {activeKeysCount}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       <Tabs defaultValue="users" className="space-y-4">
@@ -243,6 +445,10 @@ export function AdminPanel() {
           <TabsTrigger value="users" className="gap-2">
             <Users className="w-4 h-4" />
             User Management
+          </TabsTrigger>
+          <TabsTrigger value="api-keys" className="gap-2">
+            <Key className="w-4 h-4" />
+            Agent API Keys
           </TabsTrigger>
           <TabsTrigger value="settings" className="gap-2">
             <Settings className="w-4 h-4" />
@@ -255,7 +461,7 @@ export function AdminPanel() {
             <CardHeader>
               <CardTitle>User Management</CardTitle>
               <CardDescription>
-                View and manage user roles. Assign admin privileges or analyst access.
+                View and manage user roles and assigned locations. Assign admin privileges or analyst access.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -270,9 +476,9 @@ export function AdminPanel() {
                       <TableRow>
                         <TableHead>User</TableHead>
                         <TableHead>Email</TableHead>
-                        <TableHead>Current Role</TableHead>
+                        <TableHead>Location</TableHead>
+                        <TableHead>Role</TableHead>
                         <TableHead>Joined</TableHead>
-                        <TableHead>Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -292,16 +498,24 @@ export function AdminPanel() {
                             {userItem.email}
                           </TableCell>
                           <TableCell>
-                            <Badge
-                              variant={
-                                userItem.role === "admin" ? "critical" : "info"
+                            <Select
+                              value={userItem.location || ""}
+                              onValueChange={(value) =>
+                                updateUserLocation(userItem.user_id, value)
                               }
+                              disabled={userItem.role === "admin"}
                             >
-                              {userItem.role.toUpperCase()}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-muted-foreground text-sm">
-                            {new Date(userItem.created_at).toLocaleDateString()}
+                              <SelectTrigger className="w-40">
+                                <SelectValue placeholder="Assign location" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {LOCATIONS.map((loc) => (
+                                  <SelectItem key={loc} value={loc}>
+                                    {loc}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                           </TableCell>
                           <TableCell>
                             <Select
@@ -314,7 +528,7 @@ export function AdminPanel() {
                                 userItem.user_id === user?.id
                               }
                             >
-                              <SelectTrigger className="w-32">
+                              <SelectTrigger className="w-28">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -322,6 +536,9 @@ export function AdminPanel() {
                                 <SelectItem value="admin">Admin</SelectItem>
                               </SelectContent>
                             </Select>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground text-sm">
+                            {new Date(userItem.created_at).toLocaleDateString()}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -332,6 +549,178 @@ export function AdminPanel() {
                       No users found
                     </div>
                   )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="api-keys">
+          <Card className="glass-card">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>Agent API Keys</CardTitle>
+                <CardDescription>
+                  Manage API keys for Windows endpoint agents. Each key is tied to a specific location.
+                </CardDescription>
+              </div>
+              <Dialog open={newKeyDialogOpen} onOpenChange={setNewKeyDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button className="gap-2">
+                    <Plus className="w-4 h-4" />
+                    Create API Key
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Create Agent API Key</DialogTitle>
+                    <DialogDescription>
+                      Create a new API key for a Windows endpoint agent. The key will only be shown once.
+                    </DialogDescription>
+                  </DialogHeader>
+                  
+                  {generatedKey ? (
+                    <div className="space-y-4">
+                      <div className="p-4 bg-warning/10 border border-warning/30 rounded-lg">
+                        <p className="text-sm font-medium text-warning mb-2">
+                          ⚠️ Save this key now - it won't be shown again!
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <code className="flex-1 p-2 bg-background rounded text-xs font-mono break-all">
+                            {generatedKey}
+                          </code>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => copyToClipboard(generatedKey)}
+                          >
+                            <Copy className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button onClick={resetNewKeyDialog}>Done</Button>
+                      </DialogFooter>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-4">
+                        <div className="space-y-2">
+                          <Label>Location *</Label>
+                          <Select value={newKeyLocation} onValueChange={setNewKeyLocation}>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select location for this agent" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {LOCATIONS.map((loc) => (
+                                <SelectItem key={loc} value={loc}>
+                                  {loc}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <p className="text-xs text-muted-foreground">
+                            The agent will only be able to submit logs for this location
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Description (optional)</Label>
+                          <Input
+                            placeholder="e.g., Server Room Agent, Firewall Monitor"
+                            value={newKeyDescription}
+                            onChange={(e) => setNewKeyDescription(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button variant="outline" onClick={() => setNewKeyDialogOpen(false)}>
+                          Cancel
+                        </Button>
+                        <Button onClick={createApiKey} disabled={creatingKey}>
+                          {creatingKey ? (
+                            <RefreshCw className="w-4 h-4 animate-spin mr-2" />
+                          ) : (
+                            <Key className="w-4 h-4 mr-2" />
+                          )}
+                          Generate Key
+                        </Button>
+                      </DialogFooter>
+                    </>
+                  )}
+                </DialogContent>
+              </Dialog>
+            </CardHeader>
+            <CardContent>
+              {apiKeysLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <RefreshCw className="w-6 h-6 animate-spin text-primary" />
+                </div>
+              ) : apiKeys.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Key className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                  <p>No API keys created yet</p>
+                  <p className="text-sm">Create an API key to enable Windows agent log submission</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Location</TableHead>
+                        <TableHead>Description</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Created</TableHead>
+                        <TableHead>Last Used</TableHead>
+                        <TableHead>Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {apiKeys.map((key) => (
+                        <TableRow key={key.id}>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <MapPin className="w-4 h-4 text-primary" />
+                              <span className="font-medium">{key.location}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {key.description || "—"}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={key.is_active ? "success" : "secondary"}>
+                              {key.is_active ? "Active" : "Inactive"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {format(new Date(key.created_at), "MMM d, yyyy")}
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {key.last_used_at
+                              ? format(new Date(key.last_used_at), "MMM d, HH:mm")
+                              : "Never"}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => toggleApiKeyStatus(key.id, key.is_active)}
+                              >
+                                {key.is_active ? "Disable" : "Enable"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => deleteApiKey(key.id)}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </div>
               )}
             </CardContent>

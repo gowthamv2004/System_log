@@ -10,6 +10,7 @@ import {
 } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2 } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 
 interface ChartDataPoint {
   time: string;
@@ -21,6 +22,7 @@ interface ChartDataPoint {
 export function ThreatChart() {
   const [data, setData] = useState<ChartDataPoint[]>([]);
   const [loading, setLoading] = useState(true);
+  const { isAdmin, location } = useAuth();
 
   useEffect(() => {
     fetchChartData();
@@ -45,11 +47,12 @@ export function ThreatChart() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [isAdmin, location]);
 
   const fetchChartData = async () => {
     try {
       // Get logs from the last 24 hours
+      // RLS automatically filters based on user role and location
       const now = new Date();
       const past24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
@@ -123,6 +126,9 @@ export function ThreatChart() {
           </h2>
           <p className="text-sm text-muted-foreground">
             {totalThreats + totalWarnings + totalNormal} total events
+            {!isAdmin && location && (
+              <span className="ml-1">• {location}</span>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-4 text-sm">

@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-api-key',
 };
 
 // Input validation schema (manual validation since zod not available in Deno by default)
@@ -77,36 +77,100 @@ function validateLog(log: unknown): { valid: boolean; error?: string; data?: Log
   };
 }
 
+// Simple SHA-256 hash function using Web Crypto API
+async function hashApiKey(apiKey: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(apiKey);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+interface AuthResult {
+  authenticated: boolean;
+  authType: 'user' | 'agent';
+  location?: string;
+  userEmail?: string;
+  error?: string;
+}
+
+async function authenticateRequest(req: Request, supabase: any, supabaseUrl: string, supabaseAnonKey: string): Promise<AuthResult> {
+  // Check for API key authentication (for Windows agents)
+  const apiKey = req.headers.get('X-API-Key');
+  
+  if (apiKey) {
+    console.log('Attempting API key authentication for agent');
+    
+    // Hash the API key and validate
+    const apiKeyHash = await hashApiKey(apiKey);
+    
+    const { data: keyData, error: keyError } = await supabase.rpc(
+      'validate_agent_api_key',
+      { api_key_hash_input: apiKeyHash }
+    );
+
+    if (keyError) {
+      console.error('Error validating API key:', keyError);
+      return { authenticated: false, authType: 'agent', error: 'Failed to validate API key' };
+    }
+
+    if (!keyData || keyData.length === 0) {
+      return { authenticated: false, authType: 'agent', error: 'Invalid or inactive API key' };
+    }
+
+    console.log(`Agent authenticated for location: ${keyData[0].location}`);
+    return { 
+      authenticated: true, 
+      authType: 'agent', 
+      location: keyData[0].location 
+    };
+  }
+
+  // Check for user JWT authentication
+  const authHeader = req.headers.get('Authorization');
+  if (!authHeader?.startsWith('Bearer ')) {
+    return { authenticated: false, authType: 'user', error: 'Missing or invalid authorization header' };
+  }
+
+  // Verify the user's token
+  const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+    global: { headers: { Authorization: authHeader } }
+  });
+
+  const token = authHeader.replace('Bearer ', '');
+  const { data: claimsData, error: claimsError } = await userClient.auth.getUser(token);
+
+  if (claimsError || !claimsData.user) {
+    return { authenticated: false, authType: 'user', error: 'Invalid token' };
+  }
+
+  return { 
+    authenticated: true, 
+    authType: 'user', 
+    userEmail: claimsData.user.email 
+  };
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
-    // Authentication check
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized: Missing or invalid authorization header' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-    // Verify the user's token
-    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } }
-    });
+    // Use service role for API key validation and inserts
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const token = authHeader.replace('Bearer ', '');
-    const { data: claimsData, error: claimsError } = await userClient.auth.getUser(token);
+    // Authenticate the request (supports both user JWT and agent API key)
+    const authResult = await authenticateRequest(req, supabase, supabaseUrl, supabaseAnonKey);
 
-    if (claimsError || !claimsData.user) {
+    if (!authResult.authenticated) {
+      console.log(`Authentication failed: ${authResult.error}`);
       return new Response(
-        JSON.stringify({ error: 'Unauthorized: Invalid token' }),
+        JSON.stringify({ error: `Unauthorized: ${authResult.error}` }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -131,8 +195,19 @@ serve(async (req) => {
 
     const log = validation.data!;
 
-    // Use service role for insert (RLS requires service role for INSERT)
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    // For agent authentication, enforce location ownership
+    // Agents can only submit logs for their assigned location
+    if (authResult.authType === 'agent' && authResult.location) {
+      if (log.location !== authResult.location) {
+        console.log(`Location mismatch: Agent for ${authResult.location} tried to submit log for ${log.location}`);
+        return new Response(
+          JSON.stringify({ 
+            error: `Unauthorized: Agent can only submit logs for location "${authResult.location}"` 
+          }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+    }
 
     // Map severity to enum value
     const severityMap: Record<string, string> = {
@@ -153,7 +228,7 @@ serve(async (req) => {
         system: log.system,
         event: log.event,
         severity: severity,
-        source: log.source,
+        source: log.source || (authResult.authType === 'agent' ? 'Windows Agent' : 'Manual'),
         raw_data: log.raw_data || log,
       })
       .select()
@@ -164,7 +239,10 @@ serve(async (req) => {
       throw logError;
     }
 
-    console.log(`Stored log: ${log.event} from ${log.location} by user ${claimsData.user.email}`);
+    const logSource = authResult.authType === 'agent' 
+      ? `agent (${authResult.location})` 
+      : `user (${authResult.userEmail})`;
+    console.log(`Stored log: "${log.event}" from ${log.location} by ${logSource}`);
 
     // Check if we need to create an alert for critical/warning events
     if (severity === 'critical' || severity === 'warning') {
@@ -173,7 +251,7 @@ serve(async (req) => {
         .insert({
           log_id: insertedLog.id,
           title: log.event,
-          description: `${log.system} at ${log.location} - Source: ${log.source || 'Unknown'}`,
+          description: `${log.system} at ${log.location} - Source: ${log.source || 'Windows Agent'}`,
           severity: severity,
           location: log.location,
         });
@@ -181,11 +259,15 @@ serve(async (req) => {
       if (alertError) {
         console.error('Error creating alert:', alertError);
       } else {
-        console.log(`Alert created for ${severity} event`);
+        console.log(`Alert created for ${severity} event at ${log.location}`);
       }
     }
 
-    return new Response(JSON.stringify({ success: true, id: insertedLog.id }), {
+    return new Response(JSON.stringify({ 
+      success: true, 
+      id: insertedLog.id,
+      location: log.location 
+    }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (error: unknown) {
