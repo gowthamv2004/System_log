@@ -1,59 +1,96 @@
-import { AlertTriangle, Shield, Clock, ExternalLink } from "lucide-react";
+import { useState, useEffect } from "react";
+import { AlertTriangle, Shield, Clock, ExternalLink, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { formatDistanceToNow } from "date-fns";
 
 interface Alert {
   id: string;
   title: string;
-  description: string;
+  description: string | null;
   severity: "critical" | "warning";
-  time: string;
+  created_at: string;
   location: string;
-  isNew: boolean;
+  acknowledged: boolean;
 }
 
-const alerts: Alert[] = [
-  {
-    id: "1",
-    title: "Brute Force Attack Detected",
-    description: "Multiple failed SSH login attempts from external IP",
-    severity: "critical",
-    time: "5 min ago",
-    location: "Delhi HQ",
-    isNew: true,
-  },
-  {
-    id: "2",
-    title: "Unauthorized Access Attempt",
-    description: "Attempted access to restricted directory on Server-DB-02",
-    severity: "critical",
-    time: "12 min ago",
-    location: "Mumbai Sector",
-    isNew: true,
-  },
-  {
-    id: "3",
-    title: "Suspicious Network Traffic",
-    description: "Unusual outbound traffic pattern detected",
-    severity: "warning",
-    time: "28 min ago",
-    location: "Bangalore Center",
-    isNew: false,
-  },
-  {
-    id: "4",
-    title: "Certificate Expiry Warning",
-    description: "SSL certificate expires in 7 days",
-    severity: "warning",
-    time: "1 hour ago",
-    location: "Chennai Office",
-    isNew: false,
-  },
-];
-
 export function RecentAlerts() {
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { isAdmin, location } = useAuth();
+
+  useEffect(() => {
+    fetchAlerts();
+
+    // Subscribe to realtime updates
+    const channel = supabase
+      .channel("recent-alerts-updates")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "alerts",
+        },
+        (payload) => {
+          if (payload.eventType === "INSERT") {
+            const newAlert = payload.new as Alert;
+            // RLS will filter, but also check client-side for realtime
+            if (isAdmin || newAlert.location === location) {
+              setAlerts((prev) => [newAlert, ...prev].slice(0, 5));
+            }
+          } else if (payload.eventType === "UPDATE") {
+            setAlerts((prev) =>
+              prev.map((a) => (a.id === payload.new.id ? (payload.new as Alert) : a))
+            );
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [isAdmin, location]);
+
+  const fetchAlerts = async () => {
+    try {
+      // RLS handles location filtering automatically
+      const { data, error } = await supabase
+        .from("alerts")
+        .select("id, title, description, severity, created_at, location, acknowledged")
+        .eq("acknowledged", false)
+        .in("severity", ["critical", "warning"])
+        .order("created_at", { ascending: false })
+        .limit(5);
+
+      if (error) throw error;
+      // Filter to only critical/warning for type safety
+      const filteredData = (data || []).filter(
+        (a): a is Alert => a.severity === "critical" || a.severity === "warning"
+      );
+      setAlerts(filteredData);
+    } catch (error) {
+      console.error("Error fetching recent alerts:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const criticalCount = alerts.filter((a) => a.severity === "critical").length;
+
+  if (loading) {
+    return (
+      <div className="glass-card p-6 animate-fade-in" style={{ animationDelay: "0.4s" }}>
+        <div className="flex items-center justify-center h-48">
+          <Loader2 className="w-6 h-6 animate-spin text-primary" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="glass-card p-6 animate-fade-in" style={{ animationDelay: "0.4s" }}>
@@ -68,6 +105,9 @@ export function RecentAlerts() {
             </h2>
             <p className="text-sm text-muted-foreground">
               {criticalCount} critical, {alerts.length - criticalCount} warning
+              {!isAdmin && location && (
+                <span className="ml-1">• {location}</span>
+              )}
             </p>
           </div>
         </div>
@@ -78,55 +118,65 @@ export function RecentAlerts() {
       </div>
 
       <div className="space-y-4">
-        {alerts.map((alert) => (
-          <div
-            key={alert.id}
-            className={cn(
-              "p-4 rounded-lg border transition-all hover:bg-secondary/30 cursor-pointer",
-              alert.severity === "critical"
-                ? "border-destructive/30 bg-destructive/5"
-                : "border-warning/30 bg-warning/5"
-            )}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <Shield
-                    className={cn(
-                      "w-4 h-4",
-                      alert.severity === "critical"
-                        ? "text-destructive"
-                        : "text-warning"
-                    )}
-                  />
-                  <span className="font-medium text-foreground truncate">
-                    {alert.title}
-                  </span>
-                  {alert.isNew && (
+        {alerts.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">
+            <Shield className="w-12 h-12 mx-auto mb-3 opacity-50" />
+            <p>No active alerts</p>
+            <p className="text-sm">
+              {isAdmin ? "All systems across all locations are secure" : `${location || "Your center"} is secure`}
+            </p>
+          </div>
+        ) : (
+          alerts.map((alert) => (
+            <div
+              key={alert.id}
+              className={cn(
+                "p-4 rounded-lg border transition-all hover:bg-secondary/30 cursor-pointer",
+                alert.severity === "critical"
+                  ? "border-destructive/30 bg-destructive/5"
+                  : "border-warning/30 bg-warning/5"
+              )}
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <Shield
+                      className={cn(
+                        "w-4 h-4",
+                        alert.severity === "critical"
+                          ? "text-destructive"
+                          : "text-warning"
+                      )}
+                    />
+                    <span className="font-medium text-foreground truncate">
+                      {alert.title}
+                    </span>
                     <span className="px-1.5 py-0.5 text-[10px] font-bold bg-primary text-primary-foreground rounded">
                       NEW
                     </span>
+                  </div>
+                  {alert.description && (
+                    <p className="text-sm text-muted-foreground mb-2 line-clamp-1">
+                      {alert.description}
+                    </p>
                   )}
+                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {formatDistanceToNow(new Date(alert.created_at), { addSuffix: true })}
+                    </span>
+                    <span>{alert.location}</span>
+                  </div>
                 </div>
-                <p className="text-sm text-muted-foreground mb-2 line-clamp-1">
-                  {alert.description}
-                </p>
-                <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    {alert.time}
-                  </span>
-                  <span>{alert.location}</span>
-                </div>
+                <Badge
+                  variant={alert.severity === "critical" ? "critical" : "warning"}
+                >
+                  {alert.severity}
+                </Badge>
               </div>
-              <Badge
-                variant={alert.severity === "critical" ? "critical" : "warning"}
-              >
-                {alert.severity}
-              </Badge>
             </div>
-          </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );
