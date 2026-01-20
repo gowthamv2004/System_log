@@ -26,3 +26,6 @@ verify_jwt = false
 
 [functions.windows-events]
 verify_jwt = false
+
+[functions.create-user]
+verify_jwt = false

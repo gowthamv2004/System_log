@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Users, Shield, Settings, UserCheck, Save, RefreshCw, Key, Copy, Trash2, Plus, MapPin } from "lucide-react";
+import { Users, Shield, Settings, UserCheck, Save, RefreshCw, Key, Copy, Trash2, Plus, MapPin, UserPlus } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -117,6 +117,15 @@ export function AdminPanel() {
   const [newKeyDescription, setNewKeyDescription] = useState("");
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [creatingKey, setCreatingKey] = useState(false);
+
+  // Add user dialog state
+  const [addUserDialogOpen, setAddUserDialogOpen] = useState(false);
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [newUserFullName, setNewUserFullName] = useState("");
+  const [newUserLocation, setNewUserLocation] = useState("");
+  const [newUserRole, setNewUserRole] = useState<"admin" | "analyst">("analyst");
+  const [creatingUser, setCreatingUser] = useState(false);
 
   useEffect(() => {
     fetchUsers();
@@ -328,6 +337,53 @@ export function AdminPanel() {
     setNewKeyDialogOpen(false);
   };
 
+  const createUser = async () => {
+    if (!newUserEmail || !newUserPassword) {
+      toast.error("Email and password are required");
+      return;
+    }
+
+    if (newUserPassword.length < 6) {
+      toast.error("Password must be at least 6 characters");
+      return;
+    }
+
+    setCreatingUser(true);
+    try {
+      // Use the edge function or admin API to create user
+      const { data, error } = await supabase.functions.invoke("create-user", {
+        body: {
+          email: newUserEmail,
+          password: newUserPassword,
+          full_name: newUserFullName || null,
+          location: newUserRole === "analyst" ? newUserLocation : null,
+          role: newUserRole,
+        },
+      });
+
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      toast.success(`User ${newUserEmail} created successfully`);
+      resetAddUserDialog();
+      fetchUsers();
+    } catch (error: any) {
+      console.error("Error creating user:", error);
+      toast.error(error.message || "Failed to create user");
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const resetAddUserDialog = () => {
+    setNewUserEmail("");
+    setNewUserPassword("");
+    setNewUserFullName("");
+    setNewUserLocation("");
+    setNewUserRole("analyst");
+    setAddUserDialogOpen(false);
+  };
+
   const saveSettings = async () => {
     if (!user?.id) return;
     
@@ -458,11 +514,102 @@ export function AdminPanel() {
 
         <TabsContent value="users">
           <Card className="glass-card">
-            <CardHeader>
-              <CardTitle>User Management</CardTitle>
-              <CardDescription>
-                View and manage user roles and assigned locations. Assign admin privileges or analyst access.
-              </CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle>User Management</CardTitle>
+                <CardDescription>
+                  View and manage user roles and assigned locations. Assign admin privileges or analyst access.
+                </CardDescription>
+              </div>
+              <Dialog open={addUserDialogOpen} onOpenChange={setAddUserDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button className="gap-2">
+                    <UserPlus className="w-4 h-4" />
+                    Add User
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Add New User</DialogTitle>
+                    <DialogDescription>
+                      Create a new user account with role and location assignment.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label>Email *</Label>
+                      <Input
+                        type="email"
+                        placeholder="user@example.com"
+                        value={newUserEmail}
+                        onChange={(e) => setNewUserEmail(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Password *</Label>
+                      <Input
+                        type="password"
+                        placeholder="Minimum 6 characters"
+                        value={newUserPassword}
+                        onChange={(e) => setNewUserPassword(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Full Name</Label>
+                      <Input
+                        placeholder="John Doe"
+                        value={newUserFullName}
+                        onChange={(e) => setNewUserFullName(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Role *</Label>
+                      <Select value={newUserRole} onValueChange={(v: "admin" | "analyst") => setNewUserRole(v)}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="analyst">Analyst (Branch User)</SelectItem>
+                          <SelectItem value="admin">Admin (HQ Access)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {newUserRole === "analyst" && (
+                      <div className="space-y-2">
+                        <Label>Location *</Label>
+                        <Select value={newUserLocation} onValueChange={setNewUserLocation}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select branch location" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {LOCATIONS.map((loc) => (
+                              <SelectItem key={loc} value={loc}>
+                                {loc}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                          Analyst will only see logs from this location
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setAddUserDialogOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button onClick={createUser} disabled={creatingUser}>
+                      {creatingUser ? (
+                        <RefreshCw className="w-4 h-4 animate-spin mr-2" />
+                      ) : (
+                        <UserPlus className="w-4 h-4 mr-2" />
+                      )}
+                      Create User
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
             </CardHeader>
             <CardContent>
               {loading ? (
