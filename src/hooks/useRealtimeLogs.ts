@@ -9,6 +9,8 @@ export interface LogEntry {
   event: string;
   severity: "critical" | "warning" | "info" | "success";
   source: string;
+  device_id?: string | null;
+  device_name?: string | null;
 }
 
 interface UseRealtimeLogsOptions {

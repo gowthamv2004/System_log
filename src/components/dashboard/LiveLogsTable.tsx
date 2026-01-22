@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Filter, ChevronDown, Radio, WifiOff } from "lucide-react";
+import { Search, Filter, ChevronDown, Radio, WifiOff, Monitor } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { LogEntry } from "@/hooks/useRealtimeLogs";
 import { cn } from "@/lib/utils";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 const severityConfig = {
   critical: { variant: "critical" as const, label: "CRITICAL" },
@@ -141,6 +147,9 @@ export function LiveLogsTable({ logs, isConnected, error }: LiveLogsTableProps) 
                 Time
               </th>
               <th className="text-left p-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Device
+              </th>
+              <th className="text-left p-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Location
               </th>
               <th className="text-left p-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
@@ -168,6 +177,27 @@ export function LiveLogsTable({ logs, isConnected, error }: LiveLogsTableProps) 
               >
                 <td className="p-4 font-mono text-sm text-muted-foreground whitespace-nowrap">
                   {formatTimestamp(log.timestamp)}
+                </td>
+                <td className="p-4 text-sm whitespace-nowrap">
+                  {log.device_name ? (
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <div className="flex items-center gap-1.5 text-foreground">
+                            <Monitor className="w-3 h-3 text-primary" />
+                            <span className="truncate max-w-[120px]">
+                              {log.device_name.split(' - ')[0]}
+                            </span>
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>{log.device_name}</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  ) : (
+                    <span className="text-muted-foreground italic">Agent</span>
+                  )}
                 </td>
                 <td className="p-4 text-sm text-foreground whitespace-nowrap">
                   {log.location}

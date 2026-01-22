@@ -160,6 +160,48 @@ export type Database = {
           },
         ]
       }
+      device_sessions: {
+        Row: {
+          browser: string | null
+          created_at: string | null
+          device_name: string
+          device_type: string | null
+          id: string
+          ip_address: string | null
+          is_active: boolean | null
+          last_seen_at: string | null
+          location: string | null
+          os: string | null
+          user_id: string
+        }
+        Insert: {
+          browser?: string | null
+          created_at?: string | null
+          device_name: string
+          device_type?: string | null
+          id?: string
+          ip_address?: string | null
+          is_active?: boolean | null
+          last_seen_at?: string | null
+          location?: string | null
+          os?: string | null
+          user_id: string
+        }
+        Update: {
+          browser?: string | null
+          created_at?: string | null
+          device_name?: string
+          device_type?: string | null
+          id?: string
+          ip_address?: string | null
+          is_active?: boolean | null
+          last_seen_at?: string | null
+          location?: string | null
+          os?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -194,6 +236,8 @@ export type Database = {
         Row: {
           analyzed: boolean | null
           created_at: string
+          device_id: string | null
+          device_name: string | null
           event: string
           id: string
           location: string
@@ -207,6 +251,8 @@ export type Database = {
         Insert: {
           analyzed?: boolean | null
           created_at?: string
+          device_id?: string | null
+          device_name?: string | null
           event: string
           id?: string
           location: string
@@ -220,6 +266,8 @@ export type Database = {
         Update: {
           analyzed?: boolean | null
           created_at?: string
+          device_id?: string | null
+          device_name?: string | null
           event?: string
           id?: string
           location?: string
@@ -230,7 +278,15 @@ export type Database = {
           threat_score?: number | null
           timestamp?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "security_logs_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "device_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
