@@ -7,9 +7,11 @@ import { toast } from "sonner";
 interface HeaderProps {
   userLocation?: string | null;
   isAdmin?: boolean;
+  deviceId?: string | null;
+  deviceName?: string | null;
 }
 
-export function Header({ userLocation, isAdmin }: HeaderProps) {
+export function Header({ userLocation, isAdmin, deviceId, deviceName }: HeaderProps) {
   const [isGenerating, setIsGenerating] = useState(false);
 
   const handleGenerateLogs = async () => {
@@ -19,11 +21,16 @@ export function Header({ userLocation, isAdmin }: HeaderProps) {
       const location = isAdmin ? undefined : (userLocation || 'Delhi HQ');
       
       const { data, error } = await supabase.functions.invoke('generate-logs', {
-        body: { count: 10, location }
+        body: { 
+          count: 10, 
+          location,
+          device_id: deviceId,
+          device_name: deviceName
+        }
       });
       
       if (error) throw error;
-      toast.success(`Generated ${data.count} logs for ${location || 'all locations'}`);
+      toast.success(`Generated ${data.count} logs for ${deviceName || location || 'all locations'}`);
       
       // Dispatch event to trigger refetch
       window.dispatchEvent(new Event('logs-generated'));

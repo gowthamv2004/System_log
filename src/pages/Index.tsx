@@ -27,12 +27,15 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useRealtimeLogs } from "@/hooks/useRealtimeLogs";
+import { useDeviceSession } from "@/hooks/useDeviceSession";
+import { ActiveDevices } from "@/components/dashboard/ActiveDevices";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const Index = () => {
   const navigate = useNavigate();
   const { user, role, location, signOut, isAdmin, isAuthenticated, isLoading } = useAuth();
   const { logs, isConnected, refetch } = useRealtimeLogs({ location, isAdmin });
+  const { currentSession, allSessions, deactivateSession } = useDeviceSession();
   const [activeTab, setActiveTab] = useState("dashboard");
 
   // Listen for log generation events to refetch
@@ -71,9 +74,19 @@ const Index = () => {
   const criticalCount = logs.filter((l) => l.severity === "critical").length;
   const warningCount = logs.filter((l) => l.severity === "warning").length;
 
+  const handleSignOut = async () => {
+    await deactivateSession();
+    await signOut();
+  };
+
   return (
     <div className="min-h-screen bg-background">
-      <Header userLocation={location} isAdmin={isAdmin} />
+      <Header 
+        userLocation={location} 
+        isAdmin={isAdmin} 
+        deviceId={currentSession?.id}
+        deviceName={currentSession?.device_name}
+      />
 
       {/* User Info Bar */}
       <div className="border-b border-border/50 bg-card/50">
@@ -98,11 +111,18 @@ const Index = () => {
               </Badge>
             )}
           </div>
-          <Button variant="ghost" size="sm" onClick={signOut} className="gap-2">
+          <Button variant="ghost" size="sm" onClick={handleSignOut} className="gap-2">
             <LogOut className="w-4 h-4" />
             Sign Out
           </Button>
         </div>
+        {/* Current device indicator */}
+        {currentSession && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="w-2 h-2 rounded-full bg-success animate-pulse" />
+            <span>Device: {currentSession.device_name}</span>
+          </div>
+        )}
       </div>
 
       <main className="container mx-auto px-4 py-6 space-y-6">
@@ -177,8 +197,9 @@ const Index = () => {
                 <LiveLogsTable logs={logs} isConnected={isConnected} />
               </div>
 
-              {/* Right Column - Locations & Alerts */}
+              {/* Right Column - Devices, Locations & Alerts */}
               <div className="space-y-6">
+                {isAdmin && <ActiveDevices />}
                 {isAdmin && <LocationStatus />}
                 <RecentAlerts />
               </div>

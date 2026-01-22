@@ -102,7 +102,7 @@ const locations = [
   'Kolkata Unit', 'Hyderabad Unit'
 ];
 
-function generateLog(location?: string) {
+function generateLog(location?: string, deviceId?: string, deviceName?: string) {
   const categories = Object.keys(logTemplates) as (keyof typeof logTemplates)[];
   const category = getRandomElement(categories);
   const template = getRandomElement(logTemplates[category]);
@@ -114,6 +114,8 @@ function generateLog(location?: string) {
     system: getRandomElement(systems),
     location: logLocation,
     source: getRandomElement(sources),
+    device_id: deviceId || null,
+    device_name: deviceName || null,
     raw_data: {
       category,
       logType: category === 'security' ? 'Security' : 
@@ -167,6 +169,8 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     let count = body.count ?? 10;
     const location = body.location;
+    const deviceId = body.device_id;
+    const deviceName = body.device_name;
 
     // Validate count
     if (typeof count !== 'number' || count < 1) {
@@ -183,10 +187,11 @@ serve(async (req) => {
     }
 
     const sanitizedLocation = location ? location.slice(0, 200) : undefined;
+    const sanitizedDeviceName = deviceName ? deviceName.slice(0, 200) : undefined;
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const logs = Array.from({ length: count }, () => generateLog(sanitizedLocation));
+    const logs = Array.from({ length: count }, () => generateLog(sanitizedLocation, deviceId, sanitizedDeviceName));
     
     const { data, error } = await supabase
       .from('security_logs')
