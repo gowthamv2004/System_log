@@ -185,8 +185,8 @@ export function LiveLogsTable({ logs, isConnected, error }: LiveLogsTableProps) 
                         <TooltipTrigger asChild>
                           <div className="flex items-center gap-1.5 text-foreground">
                             <Monitor className="w-3 h-3 text-primary" />
-                            <span className="truncate max-w-[120px]">
-                              {log.device_name.split(' - ')[0]}
+                            <span className="truncate max-w-[200px]">
+                              {log.device_name}
                             </span>
                           </div>
                         </TooltipTrigger>
