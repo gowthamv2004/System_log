@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { useDeviceSession } from "./useDeviceSession";
 
-const LOG_INTERVAL_MS = 15_000; // every 15 seconds
+const LOG_INTERVAL_MS = 2_000; // every 2 seconds
 
 /**
  * Browser telemetry:
@@ -26,10 +26,20 @@ export function useLogTelemetry() {
 
       const telemetryEvent = pickRandomTelemetryEvent();
 
+      // Generate a unique system identifier for this event type
+      const systemNames = [
+        "Browser Session",
+        "Web Client",
+        "Dashboard Monitor",
+        "Security Agent",
+        "Event Tracker",
+      ];
+      const systemName = systemNames[Math.floor(Math.random() * systemNames.length)];
+
       const logPayload = {
         event: telemetryEvent.event,
         severity: telemetryEvent.severity,
-        system: currentSession.device_name || "Browser",
+        system: systemName,
         location: deviceLocation,
         source: "Browser Telemetry",
         device_id: currentSession.id,
