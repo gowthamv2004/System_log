@@ -20,72 +20,64 @@ const logTemplates = {
     { event: 'BSOD recovered: IRQL_NOT_LESS_OR_EQUAL', severity: 'critical' },
   ],
   security: [
-    { event: 'User authentication successful: admin@company.com', severity: 'success' },
-    { event: 'Failed login attempt: unknown_user (3 attempts)', severity: 'warning' },
-    { event: 'Account locked out: john.doe after 5 failed attempts', severity: 'critical' },
-    { event: 'Password changed for user: sarah.smith', severity: 'info' },
-    { event: 'New user account created: new.employee', severity: 'info' },
-    { event: 'Privilege escalation detected: user to admin', severity: 'critical' },
+    { event: 'User authentication successful', severity: 'success' },
+    { event: 'Failed login attempt (3 attempts)', severity: 'warning' },
+    { event: 'Account locked out after 5 failed attempts', severity: 'critical' },
+    { event: 'Password changed for current user', severity: 'info' },
+    { event: 'Privilege escalation detected', severity: 'critical' },
     { event: 'Security policy updated: password complexity enabled', severity: 'info' },
     { event: 'Audit policy changed by administrator', severity: 'warning' },
-    { event: 'Suspicious login from unusual location: 192.168.1.100', severity: 'warning' },
-    { event: 'Brute force attack detected from IP: 45.33.32.156', severity: 'critical' },
+    { event: 'Suspicious login from unusual location', severity: 'warning' },
+    { event: 'Brute force attack detected', severity: 'critical' },
   ],
   application: [
-    { event: 'Microsoft Edge started successfully', severity: 'info' },
-    { event: 'Chrome browser crash detected - memory exhaustion', severity: 'warning' },
-    { event: 'Microsoft Office Word application started', severity: 'info' },
-    { event: 'Visual Studio Code update installed', severity: 'success' },
-    { event: 'Application error: Outlook.exe stopped responding', severity: 'warning' },
-    { event: 'Teams meeting connection established', severity: 'success' },
-    { event: 'Firefox: SSL certificate verification failed', severity: 'warning' },
-    { event: 'Application crash: explorer.exe - Access violation', severity: 'critical' },
-    { event: 'Slack desktop app connected to workspace', severity: 'success' },
-    { event: 'Zoom client updated to version 5.16.0', severity: 'info' },
+    { event: 'Browser started successfully', severity: 'info' },
+    { event: 'Application crash detected - memory exhaustion', severity: 'warning' },
+    { event: 'Office application started', severity: 'info' },
+    { event: 'Application update installed', severity: 'success' },
+    { event: 'Application stopped responding', severity: 'warning' },
+    { event: 'SSL certificate verification failed', severity: 'warning' },
+    { event: 'Application crash: Access violation', severity: 'critical' },
+    { event: 'Desktop app connected to workspace', severity: 'success' },
+    { event: 'Client updated to latest version', severity: 'info' },
   ],
   service: [
-    { event: 'Windows Defender Antivirus service started', severity: 'success' },
+    { event: 'Antivirus service started', severity: 'success' },
     { event: 'Print Spooler service stopped unexpectedly', severity: 'warning' },
-    { event: 'SQL Server service restarted automatically', severity: 'warning' },
-    { event: 'IIS Web Server service started', severity: 'success' },
-    { event: 'Background Intelligent Transfer Service running', severity: 'info' },
-    { event: 'Windows Search service indexing completed', severity: 'success' },
+    { event: 'Database service restarted automatically', severity: 'warning' },
+    { event: 'Web Server service started', severity: 'success' },
+    { event: 'Background transfer service running', severity: 'info' },
+    { event: 'Search service indexing completed', severity: 'success' },
     { event: 'Remote Desktop Services accepting connections', severity: 'info' },
-    { event: 'Suspicious service installed: cryptominer.exe', severity: 'critical' },
-    { event: 'Docker Desktop service initialized', severity: 'success' },
-    { event: 'VMware Tools service updated', severity: 'info' },
+    { event: 'Suspicious service installed', severity: 'critical' },
+    { event: 'Container service initialized', severity: 'success' },
+    { event: 'VM Tools service updated', severity: 'info' },
   ],
   network: [
     { event: 'Network adapter connected: Ethernet0', severity: 'success' },
-    { event: 'WiFi connected to network: Corporate-5G', severity: 'success' },
-    { event: 'VPN tunnel established: company-vpn.com', severity: 'success' },
-    { event: 'DNS resolution failed for api.suspicious-domain.xyz', severity: 'warning' },
-    { event: 'Firewall blocked inbound connection from 185.220.101.1', severity: 'warning' },
-    { event: 'Network interface disconnected: WiFi', severity: 'info' },
-    { event: 'Outbound connection blocked to known malware C2 server', severity: 'critical' },
-    { event: 'DHCP lease renewed: 192.168.1.50', severity: 'info' },
-    { event: 'Port scan detected from external IP: 45.33.32.156', severity: 'critical' },
-    { event: 'SSL/TLS handshake completed with mail.company.com', severity: 'success' },
+    { event: 'WiFi connected to network', severity: 'success' },
+    { event: 'VPN tunnel established', severity: 'success' },
+    { event: 'DNS resolution failed', severity: 'warning' },
+    { event: 'Firewall blocked inbound connection', severity: 'warning' },
+    { event: 'Network interface disconnected', severity: 'info' },
+    { event: 'Outbound connection blocked to known malware server', severity: 'critical' },
+    { event: 'DHCP lease renewed', severity: 'info' },
+    { event: 'Port scan detected from external IP', severity: 'critical' },
+    { event: 'SSL/TLS handshake completed', severity: 'success' },
   ],
   user_activity: [
-    { event: 'User logon: john.doe at workstation WS-001', severity: 'info' },
-    { event: 'User logoff: sarah.smith from RDP session', severity: 'info' },
-    { event: 'File accessed: Confidential_Report.xlsx', severity: 'info' },
-    { event: 'USB device connected: SanDisk USB Drive', severity: 'warning' },
-    { event: 'Screen locked by user after 5 minutes idle', severity: 'info' },
-    { event: 'Bulk file deletion detected: 150 files removed', severity: 'warning' },
-    { event: 'User permission modified: added to Admins group', severity: 'warning' },
-    { event: 'Remote session started from home network', severity: 'info' },
+    { event: 'User logon', severity: 'info' },
+    { event: 'User logoff', severity: 'info' },
+    { event: 'File accessed', severity: 'info' },
+    { event: 'USB device connected', severity: 'warning' },
+    { event: 'Screen locked after idle', severity: 'info' },
+    { event: 'Bulk file deletion detected', severity: 'warning' },
+    { event: 'User permission modified', severity: 'warning' },
+    { event: 'Remote session started', severity: 'info' },
     { event: 'Sensitive data copied to external drive', severity: 'critical' },
-    { event: 'After-hours login detected: 2:30 AM local time', severity: 'warning' },
+    { event: 'After-hours login detected', severity: 'warning' },
   ],
 };
-
-const systems = [
-  'WORKSTATION-001', 'WORKSTATION-002', 'SERVER-DC01', 'SERVER-WEB01',
-  'LAPTOP-ADMIN', 'DESKTOP-HR01', 'SERVER-DB01', 'WORKSTATION-DEV',
-  'LAPTOP-SALES01', 'SERVER-FILE01'
-];
 
 const sources = [
   'Windows Event Log', 'Security Center', 'Windows Defender',
@@ -97,25 +89,25 @@ function getRandomElement<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-const locations = [
-  'Delhi HQ', 'Mumbai Sector', 'Bangalore Center', 'Chennai Office',
-  'Kolkata Unit', 'Hyderabad Unit'
-];
+interface GenerateOptions {
+  location: string;
+  deviceId: string | null;
+  deviceName: string | null;
+}
 
-function generateLog(location?: string, deviceId?: string, deviceName?: string) {
+function generateLog(options: GenerateOptions) {
   const categories = Object.keys(logTemplates) as (keyof typeof logTemplates)[];
   const category = getRandomElement(categories);
   const template = getRandomElement(logTemplates[category]);
-  const logLocation = location || getRandomElement(locations);
   
   return {
     event: template.event,
     severity: template.severity,
-    system: getRandomElement(systems),
-    location: logLocation,
+    system: options.deviceName || 'Unknown Device',
+    location: options.location,
     source: getRandomElement(sources),
-    device_id: deviceId || null,
-    device_name: deviceName || null,
+    device_id: options.deviceId,
+    device_name: options.deviceName,
     raw_data: {
       category,
       logType: category === 'security' ? 'Security' : 
@@ -163,35 +155,52 @@ serve(async (req) => {
       );
     }
 
+    const userId = claimsData.user.id;
     console.log(`Generate logs requested by user: ${claimsData.user.email}`);
 
     // Validate request body
     const body = await req.json().catch(() => ({}));
-    let count = body.count ?? 10;
-    const location = body.location;
-    const deviceId = body.device_id;
-    const deviceName = body.device_name;
+    let count = body.count ?? 5;
+    const deviceId = body.device_id || null;
+    const deviceName = body.device_name || null;
 
     // Validate count
     if (typeof count !== 'number' || count < 1) {
-      count = 10;
+      count = 5;
     }
-    count = Math.min(count, 50); // Max 50 logs per request
+    count = Math.min(count, 20); // Max 20 logs per request
 
-    // Validate location if provided
-    if (location !== undefined && typeof location !== 'string') {
-      return new Response(
-        JSON.stringify({ error: 'location must be a string' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    const sanitizedLocation = location ? location.slice(0, 200) : undefined;
-    const sanitizedDeviceName = deviceName ? deviceName.slice(0, 200) : undefined;
-
+    // Fetch user profile to get location
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('location')
+      .eq('user_id', userId)
+      .single();
+    
+    const { data: roleData } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userId)
+      .single();
 
-    const logs = Array.from({ length: count }, () => generateLog(sanitizedLocation, deviceId, sanitizedDeviceName));
+    const isAdmin = roleData?.role === 'admin';
+    const userLocation = profile?.location || 'Delhi HQ';
+    
+    // For admins, use passed location or default to Delhi HQ
+    // For regular users, ALWAYS use their profile location (enforce ownership)
+    const logLocation = isAdmin 
+      ? (body.location || 'Delhi HQ')
+      : userLocation;
+
+    const sanitizedDeviceName = deviceName ? String(deviceName).slice(0, 200) : null;
+
+    const logs = Array.from({ length: count }, () => generateLog({
+      location: logLocation,
+      deviceId,
+      deviceName: sanitizedDeviceName,
+    }));
     
     const { data, error } = await supabase
       .from('security_logs')
@@ -203,7 +212,7 @@ serve(async (req) => {
     // Create alerts for critical/warning events
     const alertLogs = logs.filter(l => l.severity === 'critical' || l.severity === 'warning');
     if (alertLogs.length > 0 && data) {
-      const alerts = alertLogs.map((log, index) => {
+      const alerts = alertLogs.map((log) => {
         const matchingLog = data.find(d => d.event === log.event && d.location === log.location);
         return {
           log_id: matchingLog?.id,
@@ -219,14 +228,15 @@ serve(async (req) => {
       }
     }
 
-    console.log(`Generated ${logs.length} sample logs for ${sanitizedLocation || 'random locations'}`);
+    console.log(`Generated ${logs.length} logs for ${logLocation} (device: ${sanitizedDeviceName || 'none'})`);
 
     return new Response(
       JSON.stringify({ 
         success: true, 
         count: logs.length, 
-        location: sanitizedLocation || 'random',
-        message: `Generated ${logs.length} test logs`
+        location: logLocation,
+        device_name: sanitizedDeviceName,
+        message: `Generated ${logs.length} logs for ${logLocation}`
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
