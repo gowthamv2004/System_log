@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useRealtimeLogs } from "@/hooks/useRealtimeLogs";
 import { useDeviceSession } from "@/hooks/useDeviceSession";
+import { useLogTelemetry } from "@/hooks/useLogTelemetry";
 import { ActiveDevices } from "@/components/dashboard/ActiveDevices";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -36,6 +37,8 @@ const Index = () => {
   const { user, role, location, signOut, isAdmin, isAuthenticated, isLoading } = useAuth();
   const { logs, isConnected, refetch } = useRealtimeLogs({ location, isAdmin });
   const { currentSession, allSessions, deactivateSession } = useDeviceSession();
+  // Browser telemetry: logs generated every 15s for this device
+  useLogTelemetry();
   const [activeTab, setActiveTab] = useState("dashboard");
 
   // Listen for log generation events to refetch
