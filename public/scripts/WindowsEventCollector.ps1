@@ -43,7 +43,7 @@ param(
     # Microsoft-Windows-Services/Operational - Service control events
     [string[]]$LogNames = @("Security", "Application", "System"),
     [int]$MaxEvents = 100,
-    [int]$IntervalSeconds = 30,
+    [int]$IntervalSeconds = 5,  # Default 5 seconds for real-time streaming
     [string]$CenterLocation = "",  # Center name for location filtering
     [switch]$RealTime
 )

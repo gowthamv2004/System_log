@@ -247,13 +247,19 @@ serve(async (req) => {
         const category = getLogCategory(event);
         const severity = mapSeverity(event.level || 'Information');
         
+        // Extract hostname from rawData.originalComputer if available
+        const rawData = event.rawData || {};
+        const hostname = (rawData.originalComputer as string) || event.computer || 'Unknown';
+        const locationName = event.computer || 'Unknown';
+        
         const logEntry = {
           timestamp: event.timestamp || new Date().toISOString(),
-          location: event.computer || 'Unknown',
-          system: event.source || 'Windows',
+          location: locationName,
+          system: event.logType || event.source || 'Windows',  // Use logType (Security/System/Application) as system
           event: event.message || `Event ID: ${event.eventId}`,
           severity,
-          source: event.user || 'System',
+          source: event.source || 'Windows Event Log',  // Provider name as source
+          device_name: hostname,  // Real computer hostname
           raw_data: {
             eventId: event.eventId,
             category: event.category,
@@ -261,7 +267,9 @@ serve(async (req) => {
             processId: event.processId,
             threadId: event.threadId,
             analysisCategory: category,
-            ...event.rawData,
+            user: event.user,
+            originalComputer: hostname,
+            ...rawData,
           },
           threat_score: severity === 'critical' ? 80 : severity === 'warning' ? 50 : 10,
         };
@@ -272,9 +280,9 @@ serve(async (req) => {
         if (severity === 'critical' || severity === 'warning') {
           alertsToCreate.push({
             title: logEntry.event.slice(0, 200),
-            description: `${logEntry.system} at ${logEntry.location}`,
+            description: `${logEntry.source} on ${hostname}`,
             severity,
-            location: logEntry.location,
+            location: locationName,
           });
         }
       }

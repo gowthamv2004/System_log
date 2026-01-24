@@ -179,25 +179,39 @@ export function LiveLogsTable({ logs, isConnected, error }: LiveLogsTableProps) 
                   {formatTimestamp(log.timestamp)}
                 </td>
                 <td className="p-4 text-sm whitespace-nowrap">
-                  {log.device_name ? (
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <div className="flex items-center gap-1.5 text-foreground">
-                            <Monitor className="w-3 h-3 text-primary" />
-                            <span className="truncate max-w-[200px]">
-                              {log.device_name}
-                            </span>
-                          </div>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>{log.device_name}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  ) : (
-                    <span className="text-muted-foreground italic">Agent</span>
-                  )}
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div className="flex items-center gap-1.5 text-foreground">
+                          <Monitor className="w-3 h-3 text-primary" />
+                          <span className="truncate max-w-[200px]">
+                            {/* Prefer hostname from raw_data, fall back to device_name, then location */}
+                            {(() => {
+                              const rawData = (log as { raw_data?: Record<string, unknown> }).raw_data;
+                              if (rawData?.originalComputer && typeof rawData.originalComputer === 'string') {
+                                return rawData.originalComputer;
+                              }
+                              if (log.device_name && !log.device_name.includes(' - ')) {
+                                return log.device_name;
+                              }
+                              return log.device_name || log.location || 'Unknown';
+                            })()}
+                          </span>
+                        </div>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p>
+                          {(() => {
+                            const rawData = (log as { raw_data?: Record<string, unknown> }).raw_data;
+                            if (rawData?.originalComputer && typeof rawData.originalComputer === 'string') {
+                              return rawData.originalComputer;
+                            }
+                            return log.device_name || log.location || 'Unknown';
+                          })()}
+                        </p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
                 </td>
                 <td className="p-4 text-sm text-foreground whitespace-nowrap">
                   {log.location}
